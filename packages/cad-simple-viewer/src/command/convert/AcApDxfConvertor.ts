@@ -9,9 +9,45 @@ export class AcApDxfConvertor {
    */
   convert() {
     const document = AcApDocManager.instance.curDocument
-    const dxfContent = document.database.dxfOut(undefined, 6)
+    const raw = document.database.dxfOut(undefined, 6, 'AC1027')
+    const rawText =
+      typeof raw === 'string' ? raw : new TextDecoder().decode(raw)
+    const dxfContent = this.sanitizeDxfForAutoCad(rawText)
     const baseName = this.getBaseName(document.fileName || document.docTitle)
     this.createFileAndDownloadIt(dxfContent, `${baseName}.dxf`)
+  }
+
+  private sanitizeDxfForAutoCad(text: string): string {
+    const lines = text.replace(/\r\n/g, '\n').split('\n')
+    const out: string[] = []
+    let inHeader = false
+
+    for (let i = 0; i < lines.length; i += 2) {
+      const rawCode = lines[i]
+      if (i + 1 >= lines.length) {
+        if (rawCode !== '') out.push(rawCode)
+        break
+      }
+      const code = rawCode.trim()
+      const value = lines[i + 1]
+
+      if (code === '2' && value.trim() === 'HEADER') {
+        inHeader = true
+      } else if (inHeader && code === '0' && value.trim() === 'ENDSEC') {
+        inHeader = false
+      }
+
+      if (inHeader && code === '9' && i + 2 < lines.length) {
+        const nextCode = lines[i + 2].trim()
+        if (nextCode === '9' || nextCode === '0') {
+          continue
+        }
+      }
+
+      out.push(rawCode, value)
+    }
+
+    return out.join('\r\n') + '\r\n'
   }
 
   private createFileAndDownloadIt(

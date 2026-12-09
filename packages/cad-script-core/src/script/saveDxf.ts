@@ -97,8 +97,8 @@ export function fulfillDxfSaveRequests(
 
   const saved: ToolResultSavedFile[] = []
   for (const request of requests) {
-    const raw = database.dxfOut(undefined, 6)
-    const text = dxfToText(raw)
+    const raw = database.dxfOut(undefined, 6, 'AC1027')
+    const text = sanitizeDxfForAutoCad(dxfToText(raw))
     const bytes = utf8ByteLength(text)
     const delivery = deliverDxf(request, text)
     saved.push({
@@ -151,6 +151,46 @@ function downloadDxf(doc: Document, fileName: string, text: string): void {
 function dxfToText(value: string | Uint8Array): string {
   if (typeof value === 'string') return value
   return new TextDecoder().decode(value)
+}
+
+/**
+ * Fixes `@mlightcad/data-model` DXF header output for strict AutoCAD parsers:
+ * `AcDbDxfFiler.writeString` omits empty strings, leaving dangling `9\n$UCSBASE`
+ * and `9\n$UCSNAME` header variables without a group-code `2` value, which
+ * causes AutoCAD to discard the DXF ("Press ENTER to continue").
+ */
+export function sanitizeDxfForAutoCad(text: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  const out: string[] = []
+  let inHeader = false
+
+  for (let i = 0; i < lines.length; i += 2) {
+    const rawCode = lines[i]
+    if (i + 1 >= lines.length) {
+      if (rawCode !== '') out.push(rawCode)
+      break
+    }
+    const code = rawCode.trim()
+    const value = lines[i + 1]
+
+    if (code === '2' && value.trim() === 'HEADER') {
+      inHeader = true
+    } else if (inHeader && code === '0' && value.trim() === 'ENDSEC') {
+      inHeader = false
+    }
+
+    if (inHeader && code === '9' && i + 2 < lines.length) {
+      const nextCode = lines[i + 2].trim()
+      if (nextCode === '9' || nextCode === '0') {
+        // Drop dangling header variable with missing value group code.
+        continue
+      }
+    }
+
+    out.push(rawCode, value)
+  }
+
+  return out.join('\r\n') + '\r\n'
 }
 
 function utf8ByteLength(text: string): number {

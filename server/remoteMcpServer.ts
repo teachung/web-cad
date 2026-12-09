@@ -80,11 +80,48 @@ async function loadDatabase(input: {
   return db
 }
 
+function sanitizeDxfForAutoCad(text: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  const out: string[] = []
+  let inHeader = false
+
+  for (let i = 0; i < lines.length; i += 2) {
+    const rawCode = lines[i]
+    if (i + 1 >= lines.length) {
+      if (rawCode !== '') out.push(rawCode)
+      break
+    }
+    const code = rawCode.trim()
+    const value = lines[i + 1]
+
+    if (code === '2' && value.trim() === 'HEADER') {
+      inHeader = true
+    } else if (inHeader && code === '0' && value.trim() === 'ENDSEC') {
+      inHeader = false
+    }
+
+    if (inHeader && code === '9' && i + 2 < lines.length) {
+      const nextCode = lines[i + 2].trim()
+      if (nextCode === '9' || nextCode === '0') {
+        continue
+      }
+    }
+
+    out.push(rawCode, value)
+  }
+
+  return out.join('\r\n') + '\r\n'
+}
+
 function exportDxfText(db: AcDbDatabase): string {
-  const raw = db.dxfOut(undefined, 6) as string | Uint8Array | ArrayBuffer
-  if (typeof raw === 'string') return raw
-  const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw)
-  return new TextDecoder('utf-8').decode(bytes)
+  const raw = db.dxfOut(undefined, 6, 'AC1027') as string | Uint8Array | ArrayBuffer
+  const text =
+    typeof raw === 'string'
+      ? raw
+      : new TextDecoder('utf-8').decode(
+          raw instanceof Uint8Array ? raw : new Uint8Array(raw)
+        )
+  return sanitizeDxfForAutoCad(text)
 }
 
 function buildViewerShareUrl(
@@ -145,11 +182,13 @@ export function createRemoteMcpServer(
         ok: true,
         summary: CAD_SCRIPT_API_SUMMARY,
         example: [
-          "cad.layers.add({ name: 'Walls', color: 7 });",
-          "cad.edit.addPolyline([[0, 0], [5000, 0], [5000, 3000], [0, 3000]], { closed: true, layer: 'Walls' });",
-          "cad.edit.addCircle([2500, 1500], 600, { layer: 'Walls' });",
-          "cad.edit.addText('Room A', [2100, 1450], 200, { layer: 'Walls' });",
-          'return { created: cad.drawing.entityCount };'
+          "cad.edit.transaction('Draw', tx => {",
+          "  tx.createLayer('Walls');",
+          "  tx.drawRectangle({ corner1: { x: 0, y: 0 }, corner2: { x: 5000, y: 3000 }, layer: 'Walls' });",
+          "  tx.drawCircle({ center: { x: 2500, y: 1500 }, radius: 600, layer: 'Walls' });",
+          "  tx.drawText({ position: { x: 2100, y: 1450 }, text: 'Room A', height: 200, layer: 'Walls' });",
+          '});',
+          'return { entities: cad.entities.count(() => true) };'
         ].join('\n')
       })
     }
@@ -217,7 +256,7 @@ export function createRemoteMcpServer(
           .string()
           .min(1)
           .describe(
-            'JavaScript function body using cad.* (e.g. cad.edit.addLine, cad.edit.addCircle, cad.edit.addPolyline, cad.edit.addText, cad.layers.add). Call get_cad_api if unsure of method signatures.'
+            "JavaScript function body using cad.* (e.g. cad.edit.transaction('Draw', tx => { tx.drawLine({ start: { x: 0, y: 0 }, end: { x: 100, y: 0 } }); tx.drawCircle({ center: { x: 50, y: 50 }, radius: 25 }); })). Call get_cad_api if unsure of method signatures."
           ),
         title: z
           .string()
@@ -265,7 +304,7 @@ export function createRemoteMcpServer(
         const dxfTruncated = includeDxf && dxfText.length > MAX_RETURNED_DXF_CHARS
 
         return toTextResult({
-          ok: scriptResult.ok !== false,
+          ok: scriptResult.success,
           title,
           viewerUrl,
           ...(urlTooLarge
@@ -277,9 +316,10 @@ export function createRemoteMcpServer(
           dxfBytes: Buffer.byteLength(dxfText, 'utf-8'),
           summary: context,
           scriptResult: {
-            ok: scriptResult.ok,
-            result: scriptResult.result,
-            logs: scriptResult.logs,
+            success: scriptResult.success,
+            message: scriptResult.message,
+            value: scriptResult.value,
+            log: scriptResult.log,
             error: scriptResult.error
           },
           ...(includeDxf
