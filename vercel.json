@@ -9,7 +9,15 @@
       "destination": "https://api.poe.com/v1/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/api/mcp",
+      "destination": "/api/mcp?mcpAction=mcp"
+    },
+    {
+      "source": "/api/mcp/:token",
+      "destination": "/api/mcp?mcpAction=mcp&key=:token"
+    },
+    {
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]

@@ -330,6 +330,58 @@ const handleNewDrawing = (options: LandingOpenOptions) => {
     applyOpenOptions(options)
   })
 }
+
+const decodeBase64UrlToBytes = (value: string): Uint8Array => {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const padding = (4 - (normalized.length % 4)) % 4
+  const binary = atob(normalized + '='.repeat(padding))
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
+}
+
+const openFromQueryParams = async () => {
+  const params = new URLSearchParams(window.location.search)
+  const dxfz = params.get('dxfz')
+  const urlParam = params.get('url')
+
+  if (dxfz && typeof DecompressionStream !== 'undefined') {
+    try {
+      const compressed = decodeBase64UrlToBytes(dxfz)
+      const ds = new DecompressionStream('deflate-raw')
+      const decompressed = await new Response(
+        new Blob([compressed as BlobPart]).stream().pipeThrough(ds)
+      ).arrayBuffer()
+      const rawName = params.get('name')?.trim() || 'shared-drawing.dxf'
+      const fileName = rawName.toLowerCase().endsWith('.dxf')
+        ? rawName
+        : `${rawName}.dxf`
+      const file = new File([decompressed], fileName, {
+        type: 'application/dxf'
+      })
+      await openViewer(() => {
+        store.isNewDrawing = false
+        store.selectedUrl = null
+        store.selectedFile = file
+      })
+      return
+    } catch (error) {
+      log.warn('Failed to decode ?dxfz= drawing from URL:', error)
+    }
+  }
+
+  if (urlParam && /^https?:\/\//i.test(urlParam.trim())) {
+    await openViewer(() => {
+      store.isNewDrawing = false
+      store.selectedFile = null
+      store.selectedUrl = urlParam.trim()
+    })
+  }
+}
+
+void openFromQueryParams()
 </script>
 
 <style scoped>

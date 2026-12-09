@@ -16,6 +16,7 @@
   "scripts": {
     "analyze": "nx run-many -t analyze",
     "build": "nx run-many -t build",
+    "build:mcp": "esbuild server/remoteMcpServer.ts --bundle --minify --platform=node --format=esm --external:@modelcontextprotocol/sdk --external:zod --outfile=server/remoteMcpBundle.mjs",
     "clean": "nx run-many -t clean",
     "copy:workers": "pnpm -r --filter \"./packages/**\" run copy:workers",
     "dev": "nx run @mlightcad/cad-editor-demo:dev",
@@ -54,6 +55,10 @@
     "node": ">=24",
     "pnpm": ">=10"
   },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.0",
+    "zod": "^3.24.0"
+  },
   "devDependencies": {
     "@changesets/cli": "^2.29.5",
     "@eslint/js": "^9.9.1",
@@ -69,6 +74,7 @@
     "eslint-plugin-prettier": "^5.2.1",
     "eslint-plugin-simple-import-sort": "^12.1.1",
     "eslint-plugin-vue": "^9.28.0",
+    "esbuild": "^0.25.12",
     "globals": "^15.9.0",
     "jest": "^30.4.2",
     "jest-environment-jsdom": "^30.4.1",

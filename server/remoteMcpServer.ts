@@ -1,0 +1,307 @@
+import zlib from 'node:zlib'
+
+import {
+  CAD_SCRIPT_API_SUMMARY,
+  createDatabaseSession,
+  executeCadScript,
+  getDrawingContext
+} from '@mlightcad/cad-script-core'
+import { AcDbDatabase, AcDbFileType } from '@mlightcad/data-model'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+
+/** Options injected by the HTTP / Vercel entry point. */
+export interface RemoteMcpServerOptions {
+  /** Public origin of the web app (e.g. `https://web-cad.vercel.app`). */
+  appOrigin?: string
+}
+
+const EXTERNAL_FETCH_TIMEOUT_MS = 4500
+const MAX_URL_COMPRESSED_CHARS = 24_000
+const MAX_RETURNED_DXF_CHARS = 120_000
+
+function toTextResult(payload: unknown, isError = false) {
+  return {
+    content: [
+      {
+        type: 'text' as const,
+        text: JSON.stringify(payload, null, 2)
+      }
+    ],
+    ...(isError ? { isError: true } : {})
+  }
+}
+
+async function fetchDxfWithTimeout(url: string): Promise<string> {
+  const parsed = new URL(url)
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('dxfUrl must use http:// or https://')
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(
+    () => controller.abort(),
+    EXTERNAL_FETCH_TIMEOUT_MS
+  )
+
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      signal: controller.signal
+    })
+    if (!response.ok) {
+      throw new Error(`Failed to fetch DXF (${response.status} ${response.statusText})`)
+    }
+    return await response.text()
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error(
+        `Timed out fetching DXF after ${EXTERNAL_FETCH_TIMEOUT_MS}ms`
+      )
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function loadDatabase(input: {
+  dxf?: string
+  dxfUrl?: string
+}): Promise<AcDbDatabase> {
+  const db = new AcDbDatabase()
+  let dxfText = input.dxf
+  if (!dxfText && input.dxfUrl) {
+    dxfText = await fetchDxfWithTimeout(input.dxfUrl)
+  }
+  if (dxfText && dxfText.trim()) {
+    await db.read(dxfText, { readOnly: false }, AcDbFileType.DXF)
+  }
+  return db
+}
+
+function exportDxfText(db: AcDbDatabase): string {
+  const raw = db.dxfOut(undefined, 6) as string | Uint8Array | ArrayBuffer
+  if (typeof raw === 'string') return raw
+  const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw)
+  return new TextDecoder('utf-8').decode(bytes)
+}
+
+function buildViewerShareUrl(
+  appOrigin: string | undefined,
+  dxfText: string,
+  title: string
+): { viewerUrl?: string; urlTooLarge?: boolean } {
+  if (!appOrigin) return {}
+  const compressed = zlib
+    .deflateRawSync(Buffer.from(dxfText, 'utf-8'), { level: 9 })
+    .toString('base64url')
+  if (compressed.length > MAX_URL_COMPRESSED_CHARS) {
+    return { urlTooLarge: true }
+  }
+  const cleanOrigin = appOrigin.replace(/\/+$/, '')
+  const params = new URLSearchParams({
+    dxfz: compressed,
+    name: title
+  })
+  return { viewerUrl: `${cleanOrigin}/?${params.toString()}` }
+}
+
+/**
+ * Creates a stateless Remote MCP Server for Web-CAD.
+ *
+ * Designed for Vercel Hobby (10s limit) and cloud AI clients such as
+ * gemini.google.com, Antigravity, Claude, and Cursor.
+ */
+export function createRemoteMcpServer(
+  options: RemoteMcpServerOptions = {}
+): McpServer {
+  const server = new McpServer({
+    name: 'web-cad-remote-mcp',
+    version: '1.0.0'
+  })
+
+  // Loose shim to avoid TS2589 with MCP SDK + zod generics.
+  const register = server.registerTool.bind(server) as (
+    name: string,
+    config: {
+      description: string
+      inputSchema: Record<string, z.ZodTypeAny>
+    },
+    handler: (
+      input: Record<string, unknown>
+    ) => Promise<ReturnType<typeof toTextResult>>
+  ) => void
+
+  register(
+    'get_cad_api',
+    {
+      description:
+        'Return a concise reference of the cad.* JavaScript API supported by draw_and_share, plus minimal examples for creating layers, lines, circles, polylines, and text.',
+      inputSchema: {}
+    },
+    async () => {
+      return toTextResult({
+        ok: true,
+        summary: CAD_SCRIPT_API_SUMMARY,
+        example: [
+          "cad.layers.add({ name: 'Walls', color: 7 });",
+          "cad.edit.addPolyline([[0, 0], [5000, 0], [5000, 3000], [0, 3000]], { closed: true, layer: 'Walls' });",
+          "cad.edit.addCircle([2500, 1500], 600, { layer: 'Walls' });",
+          "cad.edit.addText('Room A', [2100, 1450], 200, { layer: 'Walls' });",
+          'return { created: cad.drawing.entityCount };'
+        ].join('\n')
+      })
+    }
+  )
+
+  register(
+    'inspect_dxf',
+    {
+      description:
+        'Parse a DXF string or remote http(s) DXF URL (4.5s timeout) and return a compact drawing summary (layers, entity counts, extents).',
+      inputSchema: {
+        dxf: z
+          .string()
+          .optional()
+          .describe('Raw DXF file text to inspect.'),
+        dxfUrl: z
+          .string()
+          .url()
+          .optional()
+          .describe('Public http(s) URL to a .dxf file (4.5s fetch timeout).'),
+        title: z
+          .string()
+          .optional()
+          .describe('Optional display name for the drawing.')
+      }
+    },
+    async input => {
+      try {
+        const dxf = input.dxf as string | undefined
+        const dxfUrl = input.dxfUrl as string | undefined
+        const title = (input.title as string | undefined)?.trim() || 'drawing.dxf'
+        if (!dxf && !dxfUrl) {
+          return toTextResult(
+            { ok: false, error: 'Provide either dxf or dxfUrl.' },
+            true
+          )
+        }
+        const db = await loadDatabase({ dxf, dxfUrl })
+        const session = createDatabaseSession(db, { title })
+        const context = getDrawingContext(session)
+        return toTextResult({
+          ok: true,
+          title,
+          context
+        })
+      } catch (error) {
+        return toTextResult(
+          {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          },
+          true
+        )
+      }
+    }
+  )
+
+  register(
+    'draw_and_share',
+    {
+      description:
+        'One-shot CAD drawing tool: optionally loads a starting DXF (string or URL), executes a cad.* JavaScript script, exports DXF, and returns a drawing summary plus a direct viewerUrl that opens the result in Web-CAD.',
+      inputSchema: {
+        code: z
+          .string()
+          .min(1)
+          .describe(
+            'JavaScript function body using cad.* (e.g. cad.edit.addLine, cad.edit.addCircle, cad.edit.addPolyline, cad.edit.addText, cad.layers.add). Call get_cad_api if unsure of method signatures.'
+          ),
+        title: z
+          .string()
+          .optional()
+          .describe('Output filename, e.g. floorplan.dxf (default: drawing.dxf).'),
+        dxf: z
+          .string()
+          .optional()
+          .describe('Optional starting DXF text to edit instead of a blank drawing.'),
+        dxfUrl: z
+          .string()
+          .url()
+          .optional()
+          .describe('Optional http(s) URL of a starting .dxf file (4.5s timeout).'),
+        includeDxf: z
+          .boolean()
+          .optional()
+          .describe(
+            'Set true to include the raw DXF text in the response (truncated if >120KB). Default false.'
+          )
+      }
+    },
+    async input => {
+      try {
+        const code = String(input.code || '')
+        const rawTitle = (input.title as string | undefined)?.trim() || 'drawing.dxf'
+        const title = rawTitle.toLowerCase().endsWith('.dxf')
+          ? rawTitle
+          : `${rawTitle}.dxf`
+        const db = await loadDatabase({
+          dxf: input.dxf as string | undefined,
+          dxfUrl: input.dxfUrl as string | undefined
+        })
+        const session = createDatabaseSession(db, { title })
+        const scriptResult = await executeCadScript({ code }, session)
+        const dxfText = exportDxfText(db)
+        const context = getDrawingContext(session)
+        const { viewerUrl, urlTooLarge } = buildViewerShareUrl(
+          options.appOrigin,
+          dxfText,
+          title
+        )
+
+        const includeDxf = Boolean(input.includeDxf)
+        const dxfTruncated = includeDxf && dxfText.length > MAX_RETURNED_DXF_CHARS
+
+        return toTextResult({
+          ok: scriptResult.ok !== false,
+          title,
+          viewerUrl,
+          ...(urlTooLarge
+            ? {
+                viewerUrlNote:
+                  'Drawing DXF exceeded URL share limit; set includeDxf=true to retrieve raw DXF.'
+              }
+            : {}),
+          dxfBytes: Buffer.byteLength(dxfText, 'utf-8'),
+          summary: context,
+          scriptResult: {
+            ok: scriptResult.ok,
+            result: scriptResult.result,
+            logs: scriptResult.logs,
+            error: scriptResult.error
+          },
+          ...(includeDxf
+            ? {
+                dxf: dxfTruncated
+                  ? dxfText.slice(0, MAX_RETURNED_DXF_CHARS)
+                  : dxfText,
+                dxfTruncated
+              }
+            : {})
+        })
+      } catch (error) {
+        return toTextResult(
+          {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          },
+          true
+        )
+      }
+    }
+  )
+
+  return server
+}
