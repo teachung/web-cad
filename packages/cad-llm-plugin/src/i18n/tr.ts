@@ -19,6 +19,7 @@ export const llmTr = {
     'OpenAI uyumlu bir görsel uç nokta kullanır (varsayılan: SiliconFlow). Kendi barındırdığınız vLLM için Taban URL alanını sunucunuza ayarlayın, ör. http://127.0.0.1:8000/v1.',
   providerOpenai: 'OpenAI',
   providerAnthropic: 'Anthropic',
+  providerPoe: 'Poe',
   baseUrl: 'Taban URL',
   baseUrlHint:
     'Çoğu ağ geçidi için /v1 gerekir, örn. https://ai-api.example.com/v1. Yalnızca ana bilgisayar adı otomatik düzeltilir.',

@@ -19,6 +19,7 @@ export const llmJa = {
     'OpenAI 互換のビジョン エンドポイントを使用します (既定: SiliconFlow)。セルフホストの vLLM を使う場合は、ベース URL を自分のサーバーに設定してください (例: http://127.0.0.1:8000/v1)。',
   providerOpenai: 'OpenAI',
   providerAnthropic: 'Anthropic',
+  providerPoe: 'Poe',
   baseUrl: 'ベース URL',
   baseUrlHint:
     'ほとんどのゲートウェイでは /v1 を含める必要があります (例: https://ai-api.example.com/v1)。ホストのみの URL は自動的に補正されます。',

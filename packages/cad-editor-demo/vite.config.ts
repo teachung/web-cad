@@ -329,6 +329,13 @@ export default defineConfig(({ command, mode }) => {
           : []
     },
     server: {
+      proxy: {
+        '/api/poe': {
+          target: 'https://api.poe.com/v1',
+          changeOrigin: true,
+          rewrite: path => path.replace(/^\/api\/poe/, '')
+        }
+      },
       fs: {
         allow: [
           resolve(__dirname, '../..'),

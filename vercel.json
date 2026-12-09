@@ -5,6 +5,10 @@
   "outputDirectory": "packages/cad-editor-demo/dist",
   "rewrites": [
     {
+      "source": "/api/poe/:path*",
+      "destination": "https://api.poe.com/v1/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

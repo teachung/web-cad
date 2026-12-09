@@ -35,6 +35,7 @@ export type AcApLlmBuiltinProviderId =
   | 'deepseek-vl'
   | 'openai'
   | 'anthropic'
+  | 'poe'
 
 /** Static description of a built-in provider. */
 export interface AcApLlmBuiltinProviderInfo {
@@ -48,7 +49,7 @@ export interface AcApLlmBuiltinProviderInfo {
 
 /** Built-in providers in the order the provider dropdown lists them. */
 export const ACAP_LLM_BUILTIN_PROVIDER_IDS: readonly AcApLlmBuiltinProviderId[] =
-  ['deepseek', 'deepseek-vl', 'openai', 'anthropic']
+  ['deepseek', 'deepseek-vl', 'openai', 'anthropic', 'poe']
 
 const OPENAI_MODELS: readonly AcApLlmModelEntry[] = [
   { id: 'gpt-5.4-mini', name: 'GPT-5.4 Mini', vision: true },
@@ -115,6 +116,20 @@ export const ACAP_LLM_BUILTIN_PROVIDERS: Readonly<
       { id: 'claude-opus-4-8', name: 'Claude Opus 4.8', vision: true },
       { id: 'claude-opus-5', name: 'Claude Opus 5', vision: true },
       { id: 'claude-fable-5', name: 'Claude Fable 5', vision: true }
+    ]
+  },
+  poe: {
+    protocol: 'openai-chat',
+    baseUrl: 'https://api.poe.com/v1',
+    models: [
+      { id: 'Claude-Sonnet-4.6', name: 'Claude Sonnet 4.6', vision: true },
+      { id: 'Claude-Opus-4.6', name: 'Claude Opus 4.6', vision: true },
+      { id: 'GPT-5.4', name: 'GPT-5.4', vision: true },
+      { id: 'GPT-5.4-Mini', name: 'GPT-5.4 Mini', vision: true },
+      { id: 'Gemini-2.5-Pro', name: 'Gemini 2.5 Pro', vision: true },
+      { id: 'Gemini-2.5-Flash', name: 'Gemini 2.5 Flash', vision: true },
+      { id: 'DeepSeek-R1', name: 'DeepSeek R1', vision: false },
+      { id: 'DeepSeek-V3', name: 'DeepSeek V3', vision: false }
     ]
   }
 }

@@ -2,6 +2,7 @@ import type { AcApLlmApiProtocol } from '../storage/AcApLlmModelCatalog.js'
 import { ACAP_LLM_ANTHROPIC_BROWSER_ACCESS_HEADER } from './anthropicBrowserAccess.js'
 import { acapLlmResolveHttpTransport } from './httpTransport.js'
 import { acapLlmNormalizeBaseUrl } from './normalizeLlmBaseUrl.js'
+import { acapLlmIsPoeEndpoint, acapLlmResolvePoeBaseUrl } from './poeSupport.js'
 
 /** One model reported by a provider's model-listing endpoint. */
 export interface AcApLlmDiscoveredModel {
@@ -62,7 +63,10 @@ export function acapLlmModelListingUrl(
   baseUrl: string,
   protocol: AcApLlmApiProtocol
 ): string {
-  const base = acapLlmNormalizeBaseUrl(baseUrl) ?? ''
+  const normalized = acapLlmNormalizeBaseUrl(baseUrl) ?? ''
+  const base = acapLlmIsPoeEndpoint(undefined, normalized)
+    ? (acapLlmResolvePoeBaseUrl(normalized) ?? normalized)
+    : normalized
   if (protocol !== 'anthropic-messages') return `${base}/models`
   const root = base.endsWith('/v1') ? base.slice(0, -3) : base
   return `${root}/v1/models?limit=${ANTHROPIC_MODEL_LIMIT}`

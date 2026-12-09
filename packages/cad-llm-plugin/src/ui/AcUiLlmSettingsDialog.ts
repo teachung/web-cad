@@ -106,6 +106,7 @@ function cleanModels(
 }
 
 function isHttpUrl(value: string): boolean {
+  if (value.startsWith('/')) return true
   try {
     const protocol = new URL(value).protocol
     return protocol === 'http:' || protocol === 'https:'

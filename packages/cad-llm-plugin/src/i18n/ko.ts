@@ -19,6 +19,7 @@ export const llmKo = {
     'OpenAI 호환 비전 엔드포인트를 사용합니다(기본값: SiliconFlow). 자체 호스팅 vLLM의 경우 기본 URL을 서버 주소로 설정하십시오(예: http://127.0.0.1:8000/v1).',
   providerOpenai: 'OpenAI',
   providerAnthropic: 'Anthropic',
+  providerPoe: 'Poe',
   baseUrl: '기본 URL',
   baseUrlHint:
     '대부분의 게이트웨이에서는 /v1을 포함해야 합니다(예: https://ai-api.example.com/v1). 호스트만 입력한 URL은 자동으로 보정됩니다.',

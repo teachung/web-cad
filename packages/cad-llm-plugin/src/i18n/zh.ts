@@ -18,6 +18,7 @@ export const llmZh = {
     '使用 OpenAI 兼容的视觉接口（默认：SiliconFlow）。自托管 vLLM 时请将接口地址改为本地服务，例如 http://127.0.0.1:8000/v1。',
   providerOpenai: 'OpenAI',
   providerAnthropic: 'Anthropic',
+  providerPoe: 'Poe',
   baseUrl: 'API 地址',
   baseUrlHint:
     '多数网关需带 /v1，例如 https://ai-api.example.com/v1。只填主机名时会自动补全。',

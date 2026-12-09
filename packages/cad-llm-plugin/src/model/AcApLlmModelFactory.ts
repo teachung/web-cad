@@ -7,6 +7,11 @@ import { ACAP_LLM_ANTHROPIC_BROWSER_ACCESS_HEADER } from './anthropicBrowserAcce
 import { acapLlmResolveHttpTransport } from './httpTransport.js'
 import { acapLlmNormalizeBaseUrl } from './normalizeLlmBaseUrl.js'
 import { acapLlmCreateOpenAiCompatibleFetch } from './openAiCompatibleFetch.js'
+import {
+  ACAP_LLM_POE_FEATURE_HEADER,
+  acapLlmIsPoeEndpoint,
+  acapLlmResolvePoeBaseUrl
+} from './poeSupport.js'
 
 /**
  * Instantiates an AI SDK language model from resolved LLM settings.
@@ -25,7 +30,11 @@ export function acapLlmCreateModel(settings: AcApLlmSettings): LanguageModel {
     )
   }
 
-  const baseURL = acapLlmNormalizeBaseUrl(settings.baseUrl)
+  const normalizedBaseUrl = acapLlmNormalizeBaseUrl(settings.baseUrl)
+  const isPoe = acapLlmIsPoeEndpoint(settings.provider, normalizedBaseUrl)
+  const baseURL = isPoe
+    ? acapLlmResolvePoeBaseUrl(normalizedBaseUrl)
+    : normalizedBaseUrl
   const fetchImpl = acapLlmResolveHttpTransport()
 
   if (settings.protocol === 'anthropic-messages') {
@@ -56,12 +65,13 @@ export function acapLlmCreateModel(settings: AcApLlmSettings): LanguageModel {
     return openai.chat(settings.model)
   }
 
-  // DeepSeek text API, DeepSeek VL, and other OpenAI-compatible endpoints use
-  // /chat/completions and reject the `developer` role that AI SDK 5 may emit.
+  // DeepSeek text API, DeepSeek VL, Poe, and other OpenAI-compatible endpoints
+  // use /chat/completions and reject the `developer` role that AI SDK 5 may emit.
   const openai = createOpenAI({
     apiKey: settings.apiKey,
     baseURL,
-    fetch: acapLlmCreateOpenAiCompatibleFetch(fetchImpl)
+    fetch: acapLlmCreateOpenAiCompatibleFetch(fetchImpl),
+    ...(isPoe ? { headers: ACAP_LLM_POE_FEATURE_HEADER } : {})
   })
   return openai.chat(settings.model)
 }

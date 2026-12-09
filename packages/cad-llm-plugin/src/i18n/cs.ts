@@ -19,6 +19,7 @@ export const llmCs = {
     'Používá vizuální endpoint kompatibilní s OpenAI (výchozí: SiliconFlow). Pro vlastní vLLM nastavte Základní URL na svůj server, např. http://127.0.0.1:8000/v1.',
   providerOpenai: 'OpenAI',
   providerAnthropic: 'Anthropic',
+  providerPoe: 'Poe',
   baseUrl: 'Základní URL',
   baseUrlHint:
     'U většiny bran musí obsahovat /v1, např. https://ai-api.example.com/v1. Pouze hostitel se doplní automaticky.',

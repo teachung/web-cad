@@ -13,7 +13,8 @@ const BUILTIN_PROVIDER_LABEL_KEYS: Record<
   deepseek: 'providerDeepseek',
   'deepseek-vl': 'providerDeepseekVl',
   openai: 'providerOpenai',
-  anthropic: 'providerAnthropic'
+  anthropic: 'providerAnthropic',
+  poe: 'providerPoe'
 }
 
 /**
