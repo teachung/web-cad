@@ -1,0 +1,47 @@
+{
+  "name": "@mlightcad/cad-html-core",
+  "version": "1.8.4",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mlightcad/mlightcad.git"
+  },
+  "files": [
+    "dist",
+    "lib",
+    "README.md",
+    "package.json"
+  ],
+  "main": "./dist/cad-html-core.umd.cjs",
+  "module": "./dist/cad-html-core.js",
+  "types": "./lib/index.d.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./dist/cad-html-core.js",
+      "require": "./dist/cad-html-core.umd.cjs"
+    }
+  },
+  "scripts": {
+    "clean": "rimraf dist lib tsconfig.tsbuildinfo",
+    "build": "tsc && vite build",
+    "lint": "eslint src/",
+    "lint:fix": "eslint --fix --quiet src/"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "@mlightcad/data-model": "1.16.18",
+    "@mlightcad/three-renderer": "workspace:*",
+    "@types/three": "^0.186.0",
+    "three": "^0.186.1"
+  },
+  "peerDependencies": {
+    "@mlightcad/data-model": "1.16.18",
+    "@mlightcad/three-renderer": "workspace:^",
+    "three": "^0.186.1"
+  }
+}

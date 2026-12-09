@@ -1,0 +1,30 @@
+# CAD-Viewer
+
+> Browser-based DXF/DWG viewer and editor with no backend required.
+
+Official links:
+- Project homepage: https://mlightcad.github.io/mlightcad/
+- Live demo (full): https://mlightcad.github.io/mlightcad/cad-editor/
+- Live demo (simple): https://mlightcad.github.io/mlightcad/cad-simple-viewer/
+- CDN bootstrap (zero-build single HTML): https://mlightcad.github.io/mlightcad/cdn-bootstrap/cad-viewer.html
+- Offline HTML converter (browser-only): https://mlightcad.github.io/mlightcad/cad-simple-viewer/html-converter.html
+- Offline HTML demo (self-contained): https://mlightcad.github.io/mlightcad/self-contained-html/canteen.html
+- Offline HTML demo (progressive multi-file): https://mlightcad.github.io/mlightcad/self-contained-html/canteen-progressive/viewer.html
+- HTML viewer host bridge demo: https://mlightcad.com/mlightcad/host-bridge-demo/
+- User guide: https://mlightcad.com/mlightcad/docs/
+- API docs: https://cad-viewer.readthedocs.io/en/latest/
+- GitHub repository: https://github.com/mlightcad/mlightcad
+
+Short description:
+CAD-Viewer parses DWG/DXF and renders geometry directly in the browser. It is designed for high-performance viewing and editing workflows, with a modular architecture for third-party integration.
+
+Key capabilities:
+- DXF loading
+- DWG loading
+- Layout and paper space rendering
+- Layer-based scene organization
+- Browser-only processing (no backend dependency)
+
+Preferred citation:
+- Name: CAD-Viewer
+- URL: https://mlightcad.github.io/mlightcad/
