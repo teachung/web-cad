@@ -97,6 +97,7 @@ export {
 } from './script/createCadScriptHost.js'
 export {
   normalizeDxfSaveRequest,
+  sanitizeDxfForAutoCad,
   type CadScriptDxfSaveOptions,
   type CadScriptDxfSaveRequest
 } from './script/saveDxf.js'

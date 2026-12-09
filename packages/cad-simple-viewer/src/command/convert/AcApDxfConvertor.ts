@@ -20,7 +20,9 @@ export class AcApDxfConvertor {
   private sanitizeDxfForAutoCad(text: string): string {
     const lines = text.replace(/\r\n/g, '\n').split('\n')
     const out: string[] = []
-    let inHeader = false
+    let section = ''
+    let currentEntity = ''
+    let currentSubclass = ''
 
     for (let i = 0; i < lines.length; i += 2) {
       const rawCode = lines[i]
@@ -29,19 +31,47 @@ export class AcApDxfConvertor {
         break
       }
       const code = rawCode.trim()
-      const value = lines[i + 1]
+      let value = lines[i + 1]
+      const trimmedVal = value.trim()
 
-      if (code === '2' && value.trim() === 'HEADER') {
-        inHeader = true
-      } else if (inHeader && code === '0' && value.trim() === 'ENDSEC') {
-        inHeader = false
+      if (code === '0' && trimmedVal === 'SECTION' && i + 3 < lines.length) {
+        if (lines[i + 2].trim() === '2') {
+          section = lines[i + 3].trim()
+        }
+        currentEntity = ''
+        currentSubclass = ''
+      } else if (code === '0' && trimmedVal === 'ENDSEC') {
+        section = ''
+        currentEntity = ''
+        currentSubclass = ''
+      } else if (code === '0') {
+        currentEntity = trimmedVal
+        currentSubclass = ''
+      } else if (code === '100') {
+        currentSubclass = trimmedVal
       }
 
-      if (inHeader && code === '9' && i + 2 < lines.length) {
+      if (section === 'HEADER' && code === '9' && i + 2 < lines.length) {
         const nextCode = lines[i + 2].trim()
         if (nextCode === '9' || nextCode === '0') {
           continue
         }
+      }
+
+      if (
+        currentEntity === 'DIMENSION' &&
+        currentSubclass === 'AcDbDimension' &&
+        code === '340'
+      ) {
+        continue
+      }
+
+      if (
+        (currentEntity === 'MTEXT' || currentSubclass === 'AcDbMText') &&
+        code === '73' &&
+        trimmedVal === '0'
+      ) {
+        value = '1'
       }
 
       out.push(rawCode, value)

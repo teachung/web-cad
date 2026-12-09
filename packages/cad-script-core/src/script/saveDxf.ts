@@ -154,15 +154,18 @@ function dxfToText(value: string | Uint8Array): string {
 }
 
 /**
- * Fixes `@mlightcad/data-model` DXF header output for strict AutoCAD parsers:
- * `AcDbDxfFiler.writeString` omits empty strings, leaving dangling `9\n$UCSBASE`
- * and `9\n$UCSNAME` header variables without a group-code `2` value, which
- * causes AutoCAD to discard the DXF ("Press ENTER to continue").
+ * Fixes `@mlightcad/data-model` DXF output for strict AutoCAD parsers:
+ * 1. Drops dangling header variables (`$UCSBASE`, `$UCSNAME`) whose empty string
+ *    values were omitted by `AcDbDxfFiler.writeString`.
+ * 2. Replaces invalid `MTEXT` line-spacing style `73 = 0` with `73 = 1` (At least).
+ * 3. Strips invalid `340` reference group code from `AcDbDimension`.
  */
 export function sanitizeDxfForAutoCad(text: string): string {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   const out: string[] = []
-  let inHeader = false
+  let section = ''
+  let currentEntity = ''
+  let currentSubclass = ''
 
   for (let i = 0; i < lines.length; i += 2) {
     const rawCode = lines[i]
@@ -171,20 +174,47 @@ export function sanitizeDxfForAutoCad(text: string): string {
       break
     }
     const code = rawCode.trim()
-    const value = lines[i + 1]
+    let value = lines[i + 1]
+    const trimmedVal = value.trim()
 
-    if (code === '2' && value.trim() === 'HEADER') {
-      inHeader = true
-    } else if (inHeader && code === '0' && value.trim() === 'ENDSEC') {
-      inHeader = false
+    if (code === '0' && trimmedVal === 'SECTION' && i + 3 < lines.length) {
+      if (lines[i + 2].trim() === '2') {
+        section = lines[i + 3].trim()
+      }
+      currentEntity = ''
+      currentSubclass = ''
+    } else if (code === '0' && trimmedVal === 'ENDSEC') {
+      section = ''
+      currentEntity = ''
+      currentSubclass = ''
+    } else if (code === '0') {
+      currentEntity = trimmedVal
+      currentSubclass = ''
+    } else if (code === '100') {
+      currentSubclass = trimmedVal
     }
 
-    if (inHeader && code === '9' && i + 2 < lines.length) {
+    if (section === 'HEADER' && code === '9' && i + 2 < lines.length) {
       const nextCode = lines[i + 2].trim()
       if (nextCode === '9' || nextCode === '0') {
-        // Drop dangling header variable with missing value group code.
         continue
       }
+    }
+
+    if (
+      currentEntity === 'DIMENSION' &&
+      currentSubclass === 'AcDbDimension' &&
+      code === '340'
+    ) {
+      continue
+    }
+
+    if (
+      (currentEntity === 'MTEXT' || currentSubclass === 'AcDbMText') &&
+      code === '73' &&
+      trimmedVal === '0'
+    ) {
+      value = '1'
     }
 
     out.push(rawCode, value)

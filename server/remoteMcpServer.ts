@@ -4,7 +4,8 @@ import {
   CAD_SCRIPT_API_SUMMARY,
   createDatabaseSession,
   executeCadScript,
-  getDrawingContext
+  getDrawingContext,
+  sanitizeDxfForAutoCad
 } from '@mlightcad/cad-script-core'
 import { AcDbDatabase, AcDbFileType } from '@mlightcad/data-model'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -78,39 +79,6 @@ async function loadDatabase(input: {
     await db.read(dxfText, { readOnly: false }, AcDbFileType.DXF)
   }
   return db
-}
-
-function sanitizeDxfForAutoCad(text: string): string {
-  const lines = text.replace(/\r\n/g, '\n').split('\n')
-  const out: string[] = []
-  let inHeader = false
-
-  for (let i = 0; i < lines.length; i += 2) {
-    const rawCode = lines[i]
-    if (i + 1 >= lines.length) {
-      if (rawCode !== '') out.push(rawCode)
-      break
-    }
-    const code = rawCode.trim()
-    const value = lines[i + 1]
-
-    if (code === '2' && value.trim() === 'HEADER') {
-      inHeader = true
-    } else if (inHeader && code === '0' && value.trim() === 'ENDSEC') {
-      inHeader = false
-    }
-
-    if (inHeader && code === '9' && i + 2 < lines.length) {
-      const nextCode = lines[i + 2].trim()
-      if (nextCode === '9' || nextCode === '0') {
-        continue
-      }
-    }
-
-    out.push(rawCode, value)
-  }
-
-  return out.join('\r\n') + '\r\n'
 }
 
 function exportDxfText(db: AcDbDatabase): string {
