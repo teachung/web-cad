@@ -187,6 +187,8 @@ export function sanitizeDxfForAutoCad(text: string): string {
   let inDimStyleTableHeader = false
   let dimStyleTableHasSubclass = false
   let dimStyleTableCount = '0'
+  let dimType = 0
+  let dimHasRotatedSubclass = false
   let hasAcadPlotStyleName = false
   let rootDictHandle = ''
   let rootDictEndOutIndex = -1
@@ -213,6 +215,14 @@ export function sanitizeDxfForAutoCad(text: string): string {
       if (currentEntity === 'LAYER' && !layerHas390) {
         layer390InsertIndices.push(out.length)
       }
+      if (
+        currentEntity === 'DIMENSION' &&
+        currentSubclass === 'AcDbAlignedDimension' &&
+        (dimType & 7) === 0 &&
+        !dimHasRotatedSubclass
+      ) {
+        out.push('100', 'AcDbRotatedDimension')
+      }
       if (section === 'OBJECTS') {
         if (currentEntity === 'DICTIONARY' && rootDictEndOutIndex < 0) {
           rootDictEndOutIndex = out.length
@@ -235,6 +245,14 @@ export function sanitizeDxfForAutoCad(text: string): string {
       if (currentEntity === 'LAYER' && !layerHas390) {
         layer390InsertIndices.push(out.length)
       }
+      if (
+        currentEntity === 'DIMENSION' &&
+        currentSubclass === 'AcDbAlignedDimension' &&
+        (dimType & 7) === 0 &&
+        !dimHasRotatedSubclass
+      ) {
+        out.push('100', 'AcDbRotatedDimension')
+      }
       if (inDimStyleTableHeader && !dimStyleTableHasSubclass) {
         out.push('100', 'AcDbDimStyleTable', '71', dimStyleTableCount)
       }
@@ -250,11 +268,20 @@ export function sanitizeDxfForAutoCad(text: string): string {
       currentSubclass = ''
       if (currentEntity === 'LAYER') {
         layerHas390 = false
+      } else if (currentEntity === 'DIMENSION') {
+        dimType = 0
+        dimHasRotatedSubclass = false
       }
     } else if (code === '100') {
       currentSubclass = trimmedVal
       if (inDimStyleTableHeader && trimmedVal === 'AcDbDimStyleTable') {
         dimStyleTableHasSubclass = true
+      }
+      if (
+        currentEntity === 'DIMENSION' &&
+        trimmedVal === 'AcDbRotatedDimension'
+      ) {
+        dimHasRotatedSubclass = true
       }
     }
 
@@ -314,7 +341,29 @@ export function sanitizeDxfForAutoCad(text: string): string {
     if (
       currentEntity === 'DIMENSION' &&
       currentSubclass === 'AcDbDimension' &&
+      code === '70'
+    ) {
+      const parsed = Number.parseInt(trimmedVal, 10)
+      if (Number.isFinite(parsed)) {
+        dimType = parsed
+      }
+    }
+
+    if (
+      currentEntity === 'DIMENSION' &&
+      currentSubclass === 'AcDbDimension' &&
       code === '340'
+    ) {
+      continue
+    }
+
+    if (
+      currentEntity === 'DIMENSION' &&
+      currentSubclass === 'AcDbAlignedDimension' &&
+      (code === '15' ||
+        code === '25' ||
+        code === '35' ||
+        (code === '52' && (dimType & 7) === 0))
     ) {
       continue
     }

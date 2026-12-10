@@ -1,4 +1,5 @@
 import {
+  AcDbAlignedDimension,
   AcDbCircle,
   AcDbDatabase,
   AcDbLine,
@@ -111,6 +112,13 @@ describe('sanitizeDxfForAutoCad', () => {
     mt.location = { x: 10, y: 10, z: 0 }
     mt.height = 5
     ms.appendEntity(mt)
+    ms.appendEntity(
+      new AcDbAlignedDimension(
+        { x: 0, y: 0, z: 0 },
+        { x: 100, y: 0, z: 0 },
+        { x: 50, y: -20, z: 0 }
+      )
+    )
 
     const raw = db.dxfOut(undefined, 6, 'AC1027')
     const rawText = typeof raw === 'string' ? raw : new TextDecoder().decode(raw)
@@ -125,6 +133,7 @@ describe('sanitizeDxfForAutoCad', () => {
     expect(sanitized).toContain('3\r\nACAD_PLOTSTYLENAME\r\n')
     expect(sanitized).toContain('0\r\nACDBDICTIONARYWDFLT\r\n')
     expect(sanitized).toContain('0\r\nACDBPLACEHOLDER\r\n')
+    expect(sanitized).toContain('100\r\nAcDbRotatedDimension\r\n')
 
     const lines = sanitized.split('\r\n')
     let handseed = 0
