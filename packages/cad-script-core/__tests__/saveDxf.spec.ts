@@ -161,4 +161,29 @@ describe('sanitizeDxfForAutoCad', () => {
     }
     expect(handseed).toBeGreaterThan(maxHandle)
   })
+
+  it('fixes degenerate ELLIPSE where start and end parameters are equal', () => {
+    const dxf = [
+      '0',
+      'SECTION',
+      '2',
+      'ENTITIES',
+      '0',
+      'ELLIPSE',
+      '5',
+      '20',
+      '41',
+      '0',
+      '42',
+      '0',
+      '0',
+      'ENDSEC',
+      '0',
+      'EOF',
+      ''
+    ].join('\n')
+
+    const sanitized = sanitizeDxfForAutoCad(dxf)
+    expect(sanitized).toContain(`41\r\n0\r\n42\r\n${Math.PI * 2}\r\n`)
+  })
 })

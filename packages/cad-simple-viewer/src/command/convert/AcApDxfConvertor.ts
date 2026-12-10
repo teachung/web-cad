@@ -35,6 +35,7 @@ export class AcApDxfConvertor {
     let dimStyleTableCount = '0'
     let dimType = 0
     let dimHasRotatedSubclass = false
+    let ellipseStartParam: number | null = null
     let hasAcadPlotStyleName = false
     let rootDictHandle = ''
     let rootDictEndOutIndex = -1
@@ -117,6 +118,8 @@ export class AcApDxfConvertor {
         } else if (currentEntity === 'DIMENSION') {
           dimType = 0
           dimHasRotatedSubclass = false
+        } else if (currentEntity === 'ELLIPSE') {
+          ellipseStartParam = null
         }
       } else if (code === '100') {
         currentSubclass = trimmedVal
@@ -220,6 +223,23 @@ export class AcApDxfConvertor {
         trimmedVal === '0'
       ) {
         value = '1'
+      }
+
+      if (currentEntity === 'ELLIPSE') {
+        if (code === '41') {
+          const parsed = Number.parseFloat(trimmedVal)
+          if (Number.isFinite(parsed)) {
+            ellipseStartParam = parsed
+          }
+        } else if (code === '42' && ellipseStartParam !== null) {
+          const endParam = Number.parseFloat(trimmedVal)
+          if (
+            Number.isFinite(endParam) &&
+            Math.abs(endParam - ellipseStartParam) < 1e-9
+          ) {
+            value = String(ellipseStartParam + Math.PI * 2)
+          }
+        }
       }
 
       if (
