@@ -96,6 +96,14 @@ export {
   type CadScriptPreviewRequest
 } from './script/createCadScriptHost.js'
 export {
+  buildCadDocumentFromDatabase,
+  exportDatabaseToDwg,
+  exportDatabaseToDxf,
+  type CadExportVersion,
+  type DwgExportResult,
+  type DxfExportResult
+} from './script/cadDocumentExporter.js'
+export {
   normalizeDxfSaveRequest,
   sanitizeDxfForAutoCad,
   type CadScriptDxfSaveOptions,

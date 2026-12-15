@@ -4,6 +4,7 @@ export default {
     open: '図面を開く',
     drawingUnits: '図面単位',
     exportMenu: '書き出し',
+    exportDwg: 'DWG に書き出し',
     export: 'DXF に書き出し',
     exportImage: 'イメージに書き出し',
     options: 'オプション',

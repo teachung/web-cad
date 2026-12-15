@@ -1,6 +1,7 @@
 import type { AcDbDatabase } from '@mlightcad/data-model'
 
 import type { ToolResultSavedFile } from '../tools/types.js'
+import { exportDatabaseToDxf } from './cadDocumentExporter.js'
 import { CAD_MCP_DXF_OUTBOX_KEY } from './scriptApi.js'
 
 /** Options for `cad.file.saveDxf`. A string is treated as `path`. */
@@ -97,8 +98,7 @@ export function fulfillDxfSaveRequests(
 
   const saved: ToolResultSavedFile[] = []
   for (const request of requests) {
-    const raw = database.dxfOut(undefined, 6, 'AC1027')
-    const text = sanitizeDxfForAutoCad(dxfToText(raw))
+    const { text } = exportDatabaseToDxf(database, 'AC1027')
     const bytes = utf8ByteLength(text)
     const delivery = deliverDxf(request, text)
     saved.push({
@@ -146,11 +146,6 @@ function downloadDxf(doc: Document, fileName: string, text: string): void {
   link.click()
   doc.body.removeChild(link)
   URL.revokeObjectURL(url)
-}
-
-function dxfToText(value: string | Uint8Array): string {
-  if (typeof value === 'string') return value
-  return new TextDecoder().decode(value)
 }
 
 /**

@@ -73,6 +73,7 @@ export default {
   message: {
     onLockedLayer: 'on a locked layer.',
     fetchingDrawingFile: 'Fetching file ...',
+    exportingDwg: 'Exporting DWG ...',
     exportingDxf: 'Exporting DXF ...',
     exportingPdf: 'Exporting PDF ...',
     exportingSvg: 'Exporting SVG ...',

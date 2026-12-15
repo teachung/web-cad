@@ -73,6 +73,7 @@ export default {
   message: {
     onLockedLayer: 'na uzamčené hladině.',
     fetchingDrawingFile: 'Načítám soubor…',
+    exportingDwg: 'Exportuji DWG…',
     exportingDxf: 'Exportuji DXF…',
     exportingPdf: 'Exportuji PDF…',
     exportingSvg: 'Exportuji SVG…',

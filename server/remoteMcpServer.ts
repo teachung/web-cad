@@ -4,8 +4,9 @@ import {
   CAD_SCRIPT_API_SUMMARY,
   createDatabaseSession,
   executeCadScript,
-  getDrawingContext,
-  sanitizeDxfForAutoCad
+  exportDatabaseToDwg,
+  exportDatabaseToDxf,
+  getDrawingContext
 } from '@mlightcad/cad-script-core'
 import { AcDbDatabase, AcDbFileType } from '@mlightcad/data-model'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -82,14 +83,7 @@ async function loadDatabase(input: {
 }
 
 function exportDxfText(db: AcDbDatabase): string {
-  const raw = db.dxfOut(undefined, 6, 'AC1027') as string | Uint8Array | ArrayBuffer
-  const text =
-    typeof raw === 'string'
-      ? raw
-      : new TextDecoder('utf-8').decode(
-          raw instanceof Uint8Array ? raw : new Uint8Array(raw)
-        )
-  return sanitizeDxfForAutoCad(text)
+  return exportDatabaseToDxf(db, 'AC1027').text
 }
 
 function buildViewerShareUrl(
@@ -244,6 +238,12 @@ export function createRemoteMcpServer(
           .optional()
           .describe(
             'Set true to include the raw DXF text in the response (truncated if >120KB). Default false.'
+          ),
+        includeDwgBase64: z
+          .boolean()
+          .optional()
+          .describe(
+            'Set true to also export and verify a binary AutoCAD .DWG file (base64-encoded). Default false.'
           )
       }
     },
@@ -270,6 +270,10 @@ export function createRemoteMcpServer(
 
         const includeDxf = Boolean(input.includeDxf)
         const dxfTruncated = includeDxf && dxfText.length > MAX_RETURNED_DXF_CHARS
+        const includeDwgBase64 = Boolean(input.includeDwgBase64)
+        const dwgExport = includeDwgBase64
+          ? exportDatabaseToDwg(db, 'AC1027')
+          : undefined
 
         return toTextResult({
           ok: scriptResult.success,
@@ -282,6 +286,13 @@ export function createRemoteMcpServer(
               }
             : {}),
           dxfBytes: Buffer.byteLength(dxfText, 'utf-8'),
+          ...(dwgExport
+            ? {
+                dwgBytes: dwgExport.buffer.byteLength,
+                dwgVerifiedEntities: dwgExport.verifiedEntityCount,
+                dwgBase64: Buffer.from(dwgExport.buffer).toString('base64')
+              }
+            : {}),
           summary: context,
           scriptResult: {
             success: scriptResult.success,

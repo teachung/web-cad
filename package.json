@@ -16,7 +16,7 @@
   "scripts": {
     "analyze": "nx run-many -t analyze",
     "build": "nx run-many -t build",
-    "build:mcp": "esbuild server/remoteMcpServer.ts --bundle --minify --platform=node --format=esm --external:@modelcontextprotocol/sdk --external:zod --outfile=server/remoteMcpBundle.mjs",
+    "build:mcp": "esbuild server/remoteMcpServer.ts --bundle --minify --platform=node --format=esm --external:@modelcontextprotocol/sdk --external:zod --external:@node-projects/acad-ts --outfile=server/remoteMcpBundle.mjs",
     "clean": "nx run-many -t clean",
     "copy:workers": "pnpm -r --filter \"./packages/**\" run copy:workers",
     "dev": "nx run @mlightcad/cad-editor-demo:dev",
@@ -57,6 +57,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.0",
+    "@node-projects/acad-ts": "^3.10.0",
     "zod": "^3.24.0"
   },
   "devDependencies": {

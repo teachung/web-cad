@@ -80,6 +80,7 @@ export default {
     open: 'Otevřít výkres',
     drawingUnits: 'Jednotky výkresu',
     exportMenu: 'Exportovat',
+    exportDwg: 'Exportovat do DWG',
     export: 'Exportovat do DXF',
     exportImage: 'Exportovat do obrázku',
     options: 'Možnosti',

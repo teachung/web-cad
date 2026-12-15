@@ -83,5 +83,8 @@
     "@mlightcad/three-renderer": "workspace:^",
     "lodash-es": "4.17.21",
     "three": "^0.186.1"
+  },
+  "dependencies": {
+    "@node-projects/acad-ts": "^3.10.0"
   }
 }

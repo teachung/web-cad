@@ -18,7 +18,7 @@ export default defineConfig({
     },
     minify: true,
     rollupOptions: {
-      external: [packageName]
+      external: [packageName, '@node-projects/acad-ts']
     }
   },
   plugins: [peerDepsExternal() as PluginOption]

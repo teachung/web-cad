@@ -29,6 +29,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.25.0
         version: 1.32.2(zod@3.25.76)
+      '@node-projects/acad-ts':
+        specifier: ^3.10.0
+        version: 3.10.0
       zod:
         specifier: ^3.24.0
         version: 3.25.76
@@ -783,6 +786,9 @@ importers:
       '@mlightcad/cad-pdf-core':
         specifier: workspace:*
         version: link:../cad-pdf-core
+      '@node-projects/acad-ts':
+        specifier: ^3.10.0
+        version: 3.10.0
       acorn:
         specifier: ^8.15.0
         version: 8.16.0
@@ -850,6 +856,10 @@ importers:
         version: 6.4.3(@types/node@24.12.4)(sass@1.98.0)(yaml@2.8.3)
 
   packages/cad-simple-viewer:
+    dependencies:
+      '@node-projects/acad-ts':
+        specifier: ^3.10.0
+        version: 3.10.0
     devDependencies:
       '@mlightcad/data-model':
         specifier: 1.16.18
@@ -2683,8 +2693,8 @@ packages:
   '@maxim_mazurok/gapi.client.discovery-v1@0.7.20200806':
     resolution: {integrity: sha512-riyqpg72xKEGq/J0537prHI8MBKW7EnXrtoOkqWR+MJ+INP5v84GLIIt/NNZn8njtjO7UQyyisCa58YgQXJYGg==}
 
-  '@maxim_mazurok/gapi.client.drive-v3@0.5.20261206':
-    resolution: {integrity: sha512-RDFqvlET4DkLsheEAJ1eN16t19UiTrEdVVaR9uNT3SvWf3zFtbG2S7fF2wA28EBZVOgm3uU5D2AKYtOA41BYcw==}
+  '@maxim_mazurok/gapi.client.drive-v3@0.5.20261208':
+    resolution: {integrity: sha512-B8iN31svA5yzSHJuYGdC5hua4hiO6Z65O0YKQyv8zUrTVmV/a8MGsEAKSw/OGGN3IbKW5bK8y4pyG2TMA3q5iA==}
 
   '@mermaid-js/mermaid-mindmap@9.3.0':
     resolution: {integrity: sha512-IhtYSVBBRYviH1Ehu8gk69pMDF8DSRqXBRDMWrEfHoaMruHeaP2DXA3PBnuwsMaCdPQhlUUcy/7DBLAEIXvCAw==}
@@ -2864,6 +2874,9 @@ packages:
     peerDependencies:
       '@emnapi/core': ^1.7.1
       '@emnapi/runtime': ^1.7.1
+
+  '@node-projects/acad-ts@3.10.0':
+    resolution: {integrity: sha512-7z3z6GwfGneXXckxbOGKXdAkJSwskLEwJ5jehIO9Iea1eOGiS3cuYCpTujUlcQ/m/C9cn+FLio8Ss5BZ09fZgw==}
 
   '@nodelib/fs.scandir@2.1.5':
     resolution: {integrity: sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g==}
@@ -9354,7 +9367,7 @@ snapshots:
       '@types/gapi.client': 1.0.8
       '@types/gapi.client.discovery-v1': 0.0.4
 
-  '@maxim_mazurok/gapi.client.drive-v3@0.5.20261206':
+  '@maxim_mazurok/gapi.client.drive-v3@0.5.20261208':
     dependencies:
       '@types/gapi.client': 1.0.8
       '@types/gapi.client.discovery-v1': 0.0.4
@@ -9557,6 +9570,8 @@ snapshots:
       '@emnapi/runtime': 1.10.0
       '@tybys/wasm-util': 0.10.2
     optional: true
+
+  '@node-projects/acad-ts@3.10.0': {}
 
   '@nodelib/fs.scandir@2.1.5':
     dependencies:
@@ -10150,7 +10165,7 @@ snapshots:
 
   '@types/gapi.client.drive-v3@0.0.5':
     dependencies:
-      '@maxim_mazurok/gapi.client.drive-v3': 0.5.20261206
+      '@maxim_mazurok/gapi.client.drive-v3': 0.5.20261208
 
   '@types/gapi.client@1.0.8': {}
 

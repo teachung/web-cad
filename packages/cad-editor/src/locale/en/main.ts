@@ -4,6 +4,7 @@ export default {
     open: 'Open Drawing',
     drawingUnits: 'Drawing Units',
     exportMenu: 'Export',
+    exportDwg: 'Export to DWG',
     export: 'Export to DXF',
     exportImage: 'Export to Image',
     options: 'Options',

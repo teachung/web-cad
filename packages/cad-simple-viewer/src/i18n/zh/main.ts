@@ -73,6 +73,7 @@ export default {
   message: {
     onLockedLayer: '个对象位于锁定的图层上。',
     fetchingDrawingFile: '正在加载图纸文件...',
+    exportingDwg: '正在导出 DWG ...',
     exportingDxf: '正在导出 DXF ...',
     exportingPdf: '正在导出 PDF ...',
     exportingSvg: '正在导出 SVG ...',

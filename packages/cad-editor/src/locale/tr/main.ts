@@ -4,6 +4,7 @@ export default {
     open: 'Çizim Aç',
     drawingUnits: 'Çizim Birimleri',
     exportMenu: 'Dışa Aktar',
+    exportDwg: 'DWG\'e Dışa Aktar',
     export: 'DXF\'e Dışa Aktar',
     exportImage: 'Görüntüye Dışa Aktar',
     options: 'Seçenekler',

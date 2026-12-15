@@ -73,6 +73,7 @@ export default {
   message: {
     onLockedLayer: 'kilitli katmandaydı.',
     fetchingDrawingFile: 'Dosya alınıyor ...',
+    exportingDwg: 'DWG dışa aktarılıyor ...',
     exportingDxf: 'DXF dışa aktarılıyor ...',
     exportingPdf: 'PDF dışa aktarılıyor ...',
     exportingSvg: 'SVG dışa aktarılıyor ...',

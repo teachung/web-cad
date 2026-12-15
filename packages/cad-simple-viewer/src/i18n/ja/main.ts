@@ -73,6 +73,7 @@ export default {
   message: {
     onLockedLayer: 'ロックされた画層上にあります。',
     fetchingDrawingFile: 'ファイルを取得しています...',
+    exportingDwg: 'DWG を書き出しています...',
     exportingDxf: 'DXF を書き出しています...',
     exportingPdf: 'PDF を書き出しています...',
     exportingSvg: 'SVG を書き出しています...',

@@ -4,6 +4,7 @@ export default {
     open: '打开图纸',
     drawingUnits: '图形单位',
     exportMenu: '导出',
+    exportDwg: '导出为DWG',
     export: '导出为DXF',
     exportImage: '导出图片',
     options: '选项',

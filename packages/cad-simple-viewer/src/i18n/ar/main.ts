@@ -73,6 +73,7 @@ export default {
   message: {
     onLockedLayer: 'على طبقة مقفلة.',
     fetchingDrawingFile: 'جارٍ جلب ملف الرسم ...',
+    exportingDwg: 'جارٍ تصدير DWG ...',
     exportingDxf: 'جارٍ تصدير DXF ...',
     exportingPdf: 'جارٍ تصدير PDF ...',
     exportingSvg: 'جارٍ تصدير SVG ...',

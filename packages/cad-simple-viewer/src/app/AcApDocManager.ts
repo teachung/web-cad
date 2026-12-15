@@ -38,6 +38,7 @@ import {
   AcApCommandLineCmd,
   AcApCommandLineHideCmd,
   AcApConvertToBmpCmd,
+  AcApConvertToDwgCmd,
   AcApConvertToDxfCmd,
   AcApConvertToJpgCmd,
   AcApConvertToPngCmd,
@@ -2369,6 +2370,7 @@ export class AcApDocManager {
     )
     if (!this._disableExport) {
       addSystemCommand('bmpout', 'bmpout', new AcApConvertToBmpCmd())
+      addSystemCommand('cdwg', 'cdwg', new AcApConvertToDwgCmd())
       addSystemCommand('cdxf', 'cdxf', new AcApConvertToDxfCmd())
       addSystemCommand('jpgout', 'jpgout', new AcApConvertToJpgCmd())
       addSystemCommand('pngout', 'pngout', new AcApConvertToPngCmd())

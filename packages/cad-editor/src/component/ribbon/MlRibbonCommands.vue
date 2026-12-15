@@ -13,6 +13,7 @@ import {
   View
 } from '@element-plus/icons-vue'
 import {
+  AcApConvertToDwgCmd,
   AcApConvertToDxfCmd,
   acapCssColor,
   AcApDocManager,
@@ -3752,6 +3753,10 @@ const fileMenuItems = computed<FileMenuItemModel[]>(() => {
       children: mlApplyPluginMenu(
         [
           {
+            id: 'ConvertDwg',
+            label: t('main.mainMenu.exportDwg')
+          },
+          {
             id: 'Convert',
             label: t('main.mainMenu.export')
           },
@@ -3897,12 +3902,15 @@ const handleFileMenuSelect = async (command: unknown) => {
   if (typeof command !== 'string') return
   if (
     AcApDocManager.instance.disableExport &&
-    (command === 'Convert' || command === 'PngOut')
+    (command === 'Convert' || command === 'ConvertDwg' || command === 'PngOut')
   ) {
     return
   }
   if (mlRunPluginMenuItem(command)) return
-  if (command === 'Convert') {
+  if (command === 'ConvertDwg') {
+    const cmd = new AcApConvertToDwgCmd()
+    cmd.trigger(AcApDocManager.instance.context)
+  } else if (command === 'Convert') {
     const cmd = new AcApConvertToDxfCmd()
     cmd.trigger(AcApDocManager.instance.context)
   } else if (command === 'PngOut') {

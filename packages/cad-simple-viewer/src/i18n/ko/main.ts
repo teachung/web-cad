@@ -73,6 +73,7 @@ export default {
   message: {
     onLockedLayer: '개 객체가 잠긴 도면층에 있습니다.',
     fetchingDrawingFile: '파일을 가져오는 중 ...',
+    exportingDwg: 'DWG 내보내는 중 ...',
     exportingDxf: 'DXF 내보내는 중 ...',
     exportingPdf: 'PDF 내보내는 중 ...',
     exportingSvg: 'SVG 내보내는 중 ...',
