@@ -2,6 +2,14 @@
   <div id="app-root">
     <!-- Upload screen when no drawing is open -->
     <div v-if="!showViewer" class="upload-screen">
+      <button
+        type="button"
+        class="mcp-fab-btn"
+        title="Google 登入領取個人 Remote MCP 連結"
+        @click="mcpModalOpen = true"
+      >
+        Remote MCP
+      </button>
       <FileUpload
         :landing-manager="landingDataSources"
         @file-select="handleFileSelect"
@@ -29,6 +37,8 @@
         :base-url="BASE_URL"
       />
     </div>
+
+    <McpAuthModal :open="mcpModalOpen" @close="mcpModalOpen = false" />
   </div>
 </template>
 
@@ -53,6 +63,7 @@ import {
 import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
 
 import FileUpload from './components/FileUpload.vue'
+import McpAuthModal from './components/McpAuthModal.vue'
 import {
   getGoogleDriveEnvConfig,
   registerGoogleDriveFromEnv
@@ -122,6 +133,7 @@ let googleDriveRegistered = false
 let viewerRuntimeReady = false
 
 const viewerPrepared = ref(false)
+const mcpModalOpen = ref(false)
 
 const settingsDefaults: Partial<AcApSettings> = {}
 const navigationQuality = (
@@ -409,5 +421,25 @@ void openFromQueryParams()
   background: #070c16;
   z-index: 1000;
   pointer-events: auto;
+}
+
+.mcp-fab-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1200;
+  background: #2563eb;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.35);
+}
+
+.mcp-fab-btn:hover {
+  background: #1d4ed8;
 }
 </style>

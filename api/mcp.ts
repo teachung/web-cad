@@ -25,6 +25,18 @@ interface HttpResponseLike {
   on(event: string, listener: () => void): void
 }
 
+interface TokenPayload {
+  u: string // Google / Firebase uid
+  e?: string // email
+  v: number // keyVersion
+}
+
+export interface McpUserContext {
+  uid: string
+  email?: string
+  isAdmin?: boolean
+}
+
 function getHeaderString(
   headers: Record<string, string | string[] | undefined>,
   key: string
@@ -43,8 +55,69 @@ function getQueryString(
   return typeof value === 'string' ? value : ''
 }
 
-// 1. 同時支援 Bearer Header、自訂 Header、Query ?key= 與 Path /api/mcp/<token>
-export function getProvidedMcpKey(req: HttpRequestLike): string {
+// --- A. 個人專屬 MCP Token 簽發與驗證（HMAC-SHA256） ---
+function getSigningSecret(): string {
+  const secret = String(process.env.MCP_SIGNING_SECRET || '').trim()
+  if (
+    !secret &&
+    (process.env.VERCEL === '1' || process.env.NODE_ENV === 'production')
+  ) {
+    throw new Error('Server missing MCP_SIGNING_SECRET')
+  }
+  return secret || 'local-dev-only-mcp-signing-secret'
+}
+
+export function signUserMcpToken(payload: TokenPayload): string {
+  const secret = getSigningSecret()
+  const dataB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString(
+    'base64url'
+  )
+  const sigB64 = crypto
+    .createHmac('sha256', secret)
+    .update(dataB64)
+    .digest('base64url')
+  return `umcp.${dataB64}.${sigB64}`
+}
+
+export function verifyUserMcpToken(token: string): TokenPayload | null {
+  if (!token.startsWith('umcp.')) return null
+  const parts = token.split('.')
+  if (parts.length !== 3) return null
+  const [, dataB64, sigB64] = parts
+
+  let secret: string
+  try {
+    secret = getSigningSecret()
+  } catch {
+    return null
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(dataB64)
+    .digest('base64url')
+
+  const a = Buffer.from(sigB64)
+  const b = Buffer.from(expectedSig)
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(dataB64, 'base64url').toString('utf8')
+    ) as Partial<TokenPayload> | null
+    if (!parsed || typeof parsed.u !== 'string' || !parsed.u) return null
+    return {
+      u: parsed.u,
+      e: typeof parsed.e === 'string' ? parsed.e : undefined,
+      v: Number(parsed.v || 1)
+    }
+  } catch {
+    return null
+  }
+}
+
+// --- B. 提取客戶端傳入的 Token（同時支援 Bearer、Header、Query、Path） ---
+export function getProvidedMcpToken(req: HttpRequestLike): string {
   const auth = getHeaderString(req.headers, 'authorization').trim()
   if (auth.toLowerCase().startsWith('bearer ')) return auth.slice(7).trim()
 
@@ -65,40 +138,160 @@ export function getProvidedMcpKey(req: HttpRequestLike): string {
   return match?.[1] ? decodeURIComponent(match[1]).trim() : ''
 }
 
-export function verifyMcpAuth(
+// --- C. 雙軌驗證核心（Google 自助 umcp.* Token + 站長 MCP_API_KEY） ---
+export async function authenticateDualMcp(
   req: HttpRequestLike
-): { ok: true } | { ok: false; status: number; error: string } {
-  const expected = String(process.env.MCP_API_KEY || '').trim()
-  if (!expected) {
-    return process.env.VERCEL === '1' || process.env.NODE_ENV === 'production'
-      ? { ok: false, status: 500, error: 'Missing MCP_API_KEY' }
-      : { ok: true }
+): Promise<
+  { ok: true; user: McpUserContext } | { ok: false; status: number; error: string }
+> {
+  const provided = getProvidedMcpToken(req)
+  const isProd =
+    process.env.VERCEL === '1' || process.env.NODE_ENV === 'production'
+  const expectedAdminKey = String(process.env.MCP_API_KEY || '').trim()
+  const hasSigningSecret = Boolean(
+    String(process.env.MCP_SIGNING_SECRET || '').trim()
+  )
+
+  // 1. 本機開發免密模式（僅在非正式環境且兩組環境變數皆未設定時啟用）
+  if (!isProd && !expectedAdminKey && !hasSigningSecret && !provided) {
+    return {
+      ok: true,
+      user: { uid: 'local-dev', email: 'dev@localhost', isAdmin: true }
+    }
   }
 
-  const provided = getProvidedMcpKey(req)
-  if (!provided) return { ok: false, status: 401, error: 'Missing MCP key' }
-
-  const a = Buffer.from(provided)
-  const b = Buffer.from(expected)
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return { ok: false, status: 401, error: 'Invalid MCP API key' }
+  if (!provided) {
+    return {
+      ok: false,
+      status: 401,
+      error: '缺少 MCP 驗證金鑰，請於網頁登入 Google 領取專屬連結'
+    }
   }
 
-  return { ok: true }
+  // 2. 軌道一：Google 登入自助簽發的個人 Token（以 umcp. 開頭）
+  if (provided.startsWith('umcp.')) {
+    const payload = verifyUserMcpToken(provided)
+    if (!payload) {
+      return {
+        ok: false,
+        status: 401,
+        error: '無效的個人 MCP 連結，請回網頁重新登入領取'
+      }
+    }
+    return {
+      ok: true,
+      user: { uid: payload.u, email: payload.e, isAdmin: false }
+    }
+  }
+
+  // 3. 軌道二：站長直連 MCP_API_KEY
+  if (expectedAdminKey) {
+    const a = Buffer.from(provided)
+    const b = Buffer.from(expectedAdminKey)
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      const adminUid = String(process.env.MCP_ADMIN_UID || 'admin').trim()
+      return {
+        ok: true,
+        user: { uid: adminUid, email: 'admin', isAdmin: true }
+      }
+    }
+  }
+
+  return { ok: false, status: 401, error: 'Invalid MCP key or token' }
 }
 
-function resolveAppOrigin(req: HttpRequestLike): string | undefined {
+// --- D. 驗證前端 Google ID Token（4s 超時） ---
+async function verifyGoogleLoginToken(
+  idToken: string
+): Promise<{ uid: string; email?: string }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 4000)
+  try {
+    const resp = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+      { signal: controller.signal }
+    )
+    if (!resp.ok) {
+      throw new Error('Invalid Google ID token')
+    }
+    const info = (await resp.json()) as {
+      sub?: string
+      email?: string
+      aud?: string
+    }
+    const expectedClientId = String(
+      process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || ''
+    ).trim()
+    if (expectedClientId && info.aud !== expectedClientId) {
+      throw new Error('Google token client_id mismatch')
+    }
+    if (!info.sub) {
+      throw new Error('Google token missing subject (sub)')
+    }
+    return { uid: String(info.sub), email: info.email }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function resolveAppOrigin(req: HttpRequestLike): string {
   const proto =
     getHeaderString(req.headers, 'x-forwarded-proto').split(',')[0]?.trim() ||
     'https'
   const host =
     getHeaderString(req.headers, 'x-forwarded-host').split(',')[0]?.trim() ||
-    getHeaderString(req.headers, 'host').trim()
-  if (!host) return undefined
+    getHeaderString(req.headers, 'host').trim() ||
+    'localhost:3000'
   return `${proto}://${host}`
 }
 
-// 2. 按需動態載入 ESM bundle（靜態字串確保 @vercel/nft 打包）
+// --- E. 簽發 / 重設用戶專屬 MCP 連結 API（POST /api/mcp-auth） ---
+async function handleMcpAuthIssue(req: HttpRequestLike, res: HttpResponseLike) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' })
+  }
+  try {
+    const authHeader = getHeaderString(req.headers, 'authorization').trim()
+    const idToken = authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : ''
+    if (!idToken) {
+      return res.status(401).json({ error: '請先使用 Google 帳號登入' })
+    }
+
+    const googleUser = await verifyGoogleLoginToken(idToken)
+    const bodyObj =
+      req.body && typeof req.body === 'object'
+        ? (req.body as { rotate?: boolean })
+        : {}
+    const rotate =
+      getQueryString(req.query, 'rotate') === '1' || bodyObj.rotate === true
+
+    const keyVersion = rotate ? Math.floor(Date.now() / 1000) : 1
+    const mcpToken = signUserMcpToken({
+      u: googleUser.uid,
+      e: googleUser.email,
+      v: keyVersion
+    })
+    const origin = resolveAppOrigin(req)
+
+    res.setHeader('Cache-Control', 'no-store')
+    return res.status(200).json({
+      ok: true,
+      uid: googleUser.uid,
+      email: googleUser.email,
+      token: mcpToken,
+      mcpUrl: `${origin}/api/mcp/${mcpToken}`,
+      mcpBaseUrl: `${origin}/api/mcp`
+    })
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Google 登入驗證失敗'
+    return res.status(401).json({ error: message })
+  }
+}
+
+// --- F. 按需動態載入 ESM bundle（靜態字串確保 @vercel/nft 打包） ---
 async function getMcpModules() {
   const [{ StreamableHTTPServerTransport }, bundle] = await Promise.all([
     import('@modelcontextprotocol/sdk/server/streamableHttp.js'),
@@ -110,9 +303,11 @@ async function getMcpModules() {
   }
 }
 
-// 3. Remote MCP Handler
+// --- G. Remote MCP 主處理器 ---
 async function handleRemoteMcp(req: HttpRequestLike, res: HttpResponseLike) {
-  const auth = verifyMcpAuth(req)
+  res.setHeader('Referrer-Policy', 'no-referrer')
+
+  const auth = await authenticateDualMcp(req)
   if (!auth.ok) {
     return res.status(auth.status).json({
       jsonrpc: '2.0',
@@ -127,7 +322,9 @@ async function handleRemoteMcp(req: HttpRequestLike, res: HttpResponseLike) {
     return res.status(200).json({
       ok: true,
       name: 'Web-CAD Remote MCP',
-      transport: 'streamable-http'
+      transport: 'streamable-http',
+      mode: auth.user.isAdmin ? 'admin-api-key' : 'google-user-token',
+      account: auth.user.email || auth.user.uid
     })
   }
 
@@ -143,6 +340,7 @@ async function handleRemoteMcp(req: HttpRequestLike, res: HttpResponseLike) {
   const { StreamableHTTPServerTransport, createRemoteMcpServer } =
     await getMcpModules()
   const server = createRemoteMcpServer({
+    user: auth.user,
     appOrigin: resolveAppOrigin(req)
   })
   const transport = new StreamableHTTPServerTransport({
@@ -185,5 +383,14 @@ export default async function handler(
   res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id')
   if (req.method === 'OPTIONS') return res.status(200).end()
 
+  const pathOnly = String(req.url || '').split('?')[0]
+  const mcpAction = getQueryString(req.query, 'mcpAction').toLowerCase()
+
+  // 1. Google 登入換取個人專屬 MCP 連結
+  if (mcpAction === 'auth' || pathOnly === '/api/mcp-auth') {
+    return await handleMcpAuthIssue(req, res)
+  }
+
+  // 2. Remote MCP 連線入口（同時相容 umcp.* 個人連結與站長 MCP_API_KEY）
   return await handleRemoteMcp(req, res)
 }

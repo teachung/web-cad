@@ -9,6 +9,10 @@
       "destination": "https://api.poe.com/v1/:path*"
     },
     {
+      "source": "/api/mcp-auth",
+      "destination": "/api/mcp?mcpAction=auth"
+    },
+    {
       "source": "/api/mcp",
       "destination": "/api/mcp?mcpAction=mcp"
     },

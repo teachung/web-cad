@@ -12,8 +12,17 @@ import { AcDbDatabase, AcDbFileType } from '@mlightcad/data-model'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
+/** Authenticated user context injected by dual-track auth. */
+export interface McpUserContext {
+  uid: string
+  email?: string
+  isAdmin?: boolean
+}
+
 /** Options injected by the HTTP / Vercel entry point. */
 export interface RemoteMcpServerOptions {
+  /** Authenticated user (Google umcp.* user or admin API key). */
+  user?: McpUserContext
   /** Public origin of the web app (e.g. `https://web-cad.vercel.app`). */
   appOrigin?: string
 }
@@ -115,9 +124,13 @@ function buildViewerShareUrl(
 export function createRemoteMcpServer(
   options: RemoteMcpServerOptions = {}
 ): McpServer {
+  const user: McpUserContext = options.user ?? {
+    uid: 'anonymous',
+    isAdmin: false
+  }
   const server = new McpServer({
     name: 'web-cad-remote-mcp',
-    version: '1.0.0'
+    version: '1.1.0'
   })
 
   // Loose shim to avoid TS2589 with MCP SDK + zod generics.
@@ -142,6 +155,8 @@ export function createRemoteMcpServer(
     async () => {
       return toTextResult({
         ok: true,
+        uid: user.uid,
+        isAdmin: Boolean(user.isAdmin),
         summary: CAD_SCRIPT_API_SUMMARY,
         example: [
           "cad.edit.transaction('Draw', tx => {",
@@ -277,6 +292,8 @@ export function createRemoteMcpServer(
 
         return toTextResult({
           ok: scriptResult.success,
+          uid: user.uid,
+          isAdmin: Boolean(user.isAdmin),
           title,
           viewerUrl,
           ...(urlTooLarge
