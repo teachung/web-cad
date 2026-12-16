@@ -1,4 +1,6 @@
 import {
+  AcDb2dPolyline,
+  AcDb3dPolyline,
   AcDbArc,
   AcDbBlockReference,
   AcDbCircle,
@@ -10,6 +12,7 @@ import {
   AcDbMText,
   AcDbPoint,
   AcDbPolyline,
+  AcDbSpline,
   AcDbText
 } from '@mlightcad/data-model'
 import {
@@ -30,13 +33,17 @@ import {
   Insert,
   Layer,
   Line,
+  LineType,
+  LineTypeSegment,
   LineWeightType,
   LwPolyline,
   LwPolylineVertex,
   MText,
   Point,
+  Spline,
   TextEntity,
   TextHorizontalAlignment,
+  TextStyle,
   TextVerticalAlignmentType,
   UnitsType,
   XY,
@@ -98,11 +105,12 @@ function toAcadColor(
     colorIndex?: number
     RGB?: number
   } | null | undefined,
-  defaultColor: Color
+  defaultColor: Color,
+  allowByLayerOrBlock = true
 ): Color {
   if (!rawColor) return defaultColor
-  if (rawColor.isByLayer) return Color.byLayer
-  if (rawColor.isByBlock) return Color.byBlock
+  if (rawColor.isByLayer) return allowByLayerOrBlock ? Color.byLayer : defaultColor
+  if (rawColor.isByBlock) return allowByLayerOrBlock ? Color.byBlock : defaultColor
   const aci = rawColor.colorIndex
   if (typeof aci === 'number' && aci >= 1 && aci <= 255) {
     return new Color(aci)
@@ -162,9 +170,9 @@ function expandBounds(b: BoundsAccumulator, x: number, y: number, z = 0): void {
 function applyCommonEntityProps(
   target: Entity,
   source: AcDbEntity,
-  layerMap: Map<string, Layer>,
-  defaultLayer: Layer
+  ctx: ConvertContext
 ): void {
+  const { layerMap, defaultLayer, lineTypeMap } = ctx
   const layerName = (source.layer || '0').trim()
   const layer =
     layerMap.get(layerName) ??
@@ -184,6 +192,20 @@ function applyCommonEntityProps(
     source.lineWeight,
     LineWeightType.ByLayer
   )
+  try {
+    const ltName = (source.lineType || '').trim()
+    if (ltName) {
+      const lt =
+        lineTypeMap.get(ltName) ?? lineTypeMap.get(ltName.toLowerCase())
+      if (lt) target.lineType = lt
+    }
+    const ltScale = source.linetypeScale
+    if (typeof ltScale === 'number' && Number.isFinite(ltScale) && ltScale > 0) {
+      target.lineTypeScale = ltScale
+    }
+  } catch {
+    // Ignore if entity has no attached database for linetype lookup.
+  }
 }
 
 interface ConvertContext {
@@ -191,6 +213,8 @@ interface ConvertContext {
   database: AcDbDatabase
   layerMap: Map<string, Layer>
   defaultLayer: Layer
+  lineTypeMap: Map<string, LineType>
+  textStyleMap: Map<string, TextStyle>
   blockMap: Map<string, BlockRecord>
   buildingBlocks: Set<string>
 }
@@ -246,7 +270,7 @@ function convertEntity(
   ctx: ConvertContext,
   bounds: BoundsAccumulator
 ): Entity[] {
-  const { database, layerMap, defaultLayer } = ctx
+  const { database, textStyleMap } = ctx
   if (entity instanceof AcDbLine) {
     const s = entity.startPoint
     const e = entity.endPoint
@@ -254,7 +278,7 @@ function convertEntity(
       new XYZ(s.x, s.y, s.z ?? 0),
       new XYZ(e.x, e.y, e.z ?? 0)
     )
-    applyCommonEntityProps(line, entity, layerMap, defaultLayer)
+    applyCommonEntityProps(line, entity, ctx)
     expandBounds(bounds, s.x, s.y, s.z ?? 0)
     expandBounds(bounds, e.x, e.y, e.z ?? 0)
     return [line]
@@ -267,7 +291,7 @@ function convertEntity(
     const circle = new Circle()
     circle.center = new XYZ(c.x, c.y, c.z ?? 0)
     circle.radius = r
-    applyCommonEntityProps(circle, entity, layerMap, defaultLayer)
+    applyCommonEntityProps(circle, entity, ctx)
     expandBounds(bounds, c.x - r, c.y - r, c.z ?? 0)
     expandBounds(bounds, c.x + r, c.y + r, c.z ?? 0)
     return [circle]
@@ -284,7 +308,7 @@ function convertEntity(
     arc.endAngle = Number.isFinite(entity.endAngle)
       ? entity.endAngle
       : Math.PI * 2
-    applyCommonEntityProps(arc, entity, layerMap, defaultLayer)
+    applyCommonEntityProps(arc, entity, ctx)
     expandBounds(bounds, c.x - r, c.y - r, c.z ?? 0)
     expandBounds(bounds, c.x + r, c.y + r, c.z ?? 0)
     return [arc]
@@ -306,8 +330,77 @@ function convertEntity(
       lwp.vertices.push(v)
       expandBounds(bounds, pt.x, pt.y, lwp.elevation)
     }
-    applyCommonEntityProps(lwp, entity, layerMap, defaultLayer)
+    applyCommonEntityProps(lwp, entity, ctx)
     return [lwp]
+  }
+
+  if (entity instanceof AcDb2dPolyline) {
+    const count = entity.numberOfVertices
+    if (count < 2) return []
+    const lwp = new LwPolyline()
+    lwp.isClosed = Boolean(entity.closed)
+    lwp.elevation = Number.isFinite(entity.elevation) ? entity.elevation : 0
+    for (let i = 0; i < count; i++) {
+      const pt = entity.getPointAt(i)
+      const bulge = entity.getBulgeAt(i)
+      const v = new LwPolylineVertex(new XY(pt.x, pt.y))
+      if (Number.isFinite(bulge) && bulge !== 0) {
+        v.bulge = bulge
+      }
+      lwp.vertices.push(v)
+      expandBounds(bounds, pt.x, pt.y, lwp.elevation)
+    }
+    applyCommonEntityProps(lwp, entity, ctx)
+    return [lwp]
+  }
+
+  if (entity instanceof AcDb3dPolyline) {
+    const count = entity.numberOfVertices
+    if (count < 2) return []
+    const lwp = new LwPolyline()
+    lwp.isClosed = Boolean(entity.closed)
+    for (let i = 0; i < count; i++) {
+      const pt = entity.getPointAt(i)
+      lwp.vertices.push(new LwPolylineVertex(new XY(pt.x, pt.y)))
+      expandBounds(bounds, pt.x, pt.y, pt.z ?? 0)
+    }
+    applyCommonEntityProps(lwp, entity, ctx)
+    return [lwp]
+  }
+
+  if (entity instanceof AcDbSpline) {
+    const nurbs = (
+      entity as unknown as {
+        nurbsData?: () => {
+          degree?: number
+          knots?: number[]
+          controlPoints?: Array<{ x: number; y: number; z?: number }>
+          weights?: number[]
+        }
+      }
+    ).nurbsData?.()
+    if (!nurbs || !nurbs.controlPoints || nurbs.controlPoints.length < 2) {
+      return []
+    }
+    const spline = new Spline()
+    spline.degree =
+      typeof nurbs.degree === 'number' && nurbs.degree >= 1 ? nurbs.degree : 3
+    for (const cp of nurbs.controlPoints) {
+      spline.controlPoints.push(new XYZ(cp.x, cp.y, cp.z ?? 0))
+      expandBounds(bounds, cp.x, cp.y, cp.z ?? 0)
+    }
+    if (Array.isArray(nurbs.knots)) {
+      for (const k of nurbs.knots) {
+        if (Number.isFinite(k)) spline.knots.push(k)
+      }
+    }
+    if (Array.isArray(nurbs.weights) && nurbs.weights.length === nurbs.controlPoints.length) {
+      for (const w of nurbs.weights) {
+        spline.weights.push(Number.isFinite(w) && w > 0 ? w : 1)
+      }
+    }
+    applyCommonEntityProps(spline, entity, ctx)
+    return [spline]
   }
 
   if (entity instanceof AcDbEllipse) {
@@ -334,7 +427,7 @@ function convertEntity(
     }
     ell.startParameter = startParam
     ell.endParameter = endParam
-    applyCommonEntityProps(ell, entity, layerMap, defaultLayer)
+    applyCommonEntityProps(ell, entity, ctx)
     expandBounds(bounds, c.x - majorR, c.y - majorR, c.z ?? 0)
     expandBounds(bounds, c.x + majorR, c.y + majorR, c.z ?? 0)
     return [ell]
@@ -369,7 +462,13 @@ function convertEntity(
       typeof mappedAp === 'number' && mappedAp >= 1 && mappedAp <= 9
         ? (mappedAp as unknown as AttachmentPointType)
         : AttachmentPointType.TopLeft
-    applyCommonEntityProps(mt, entity, layerMap, defaultLayer)
+    const styleName = (entity.styleName || '').trim()
+    if (styleName) {
+      const st =
+        textStyleMap.get(styleName) ?? textStyleMap.get(styleName.toLowerCase())
+      if (st) mt.style = st
+    }
+    applyCommonEntityProps(mt, entity, ctx)
     expandBounds(bounds, loc.x, loc.y, loc.z ?? 0)
     expandBounds(bounds, loc.x + mt.height, loc.y + mt.height, loc.z ?? 0)
     return [mt]
@@ -397,6 +496,12 @@ function convertEntity(
     if (typeof vMode === 'number' && vMode >= 0 && vMode <= 3) {
       txt.verticalAlignment = vMode as unknown as TextVerticalAlignmentType
     }
+    const styleName = (entity.styleName || '').trim()
+    if (styleName) {
+      const st =
+        textStyleMap.get(styleName) ?? textStyleMap.get(styleName.toLowerCase())
+      if (st) txt.style = st
+    }
     const ap = entity.alignmentPoint
     if (
       ap &&
@@ -410,7 +515,7 @@ function convertEntity(
       expandBounds(bounds, pos.x, pos.y, pos.z ?? 0)
       expandBounds(bounds, pos.x + txt.height, pos.y + txt.height, pos.z ?? 0)
     }
-    applyCommonEntityProps(txt, entity, layerMap, defaultLayer)
+    applyCommonEntityProps(txt, entity, ctx)
     return [txt]
   }
 
@@ -440,7 +545,7 @@ function convertEntity(
     ins.yScale = sf && Number.isFinite(sf.y) && sf.y !== 0 ? sf.y : 1
     ins.zScale = sf && Number.isFinite(sf.z) && sf.z !== 0 ? sf.z : 1
     ins.rotation = Number.isFinite(entity.rotation) ? entity.rotation : 0
-    applyCommonEntityProps(ins, entity, layerMap, defaultLayer)
+    applyCommonEntityProps(ins, entity, ctx)
     try {
       const ext = entity.geometricExtents
       if (ext && !ext.isEmpty()) {
@@ -458,7 +563,7 @@ function convertEntity(
   if (entity instanceof AcDbPoint) {
     const pos = entity.position
     const pt = new Point(new XYZ(pos.x, pos.y, pos.z ?? 0))
-    applyCommonEntityProps(pt, entity, layerMap, defaultLayer)
+    applyCommonEntityProps(pt, entity, ctx)
     expandBounds(bounds, pos.x, pos.y, pos.z ?? 0)
     return [pt]
   }
@@ -495,6 +600,7 @@ export function buildCadDocumentFromDatabase(
   const doc = new CadDocument(resolveAcadVersion(version))
   const header = doc.header!
   const textStyles = doc.textStyles!
+  const lineTypes = doc.lineTypes!
   const rootDictionary = doc.rootDictionary!
   const layers = doc.layers!
   const entities = doc.entities!
@@ -505,11 +611,73 @@ export function buildCadDocumentFromDatabase(
   header.measurementUnits = 1
   header.showModelSpace = true
   header.tileModeEnabled = true
+  if (typeof database.ltscale === 'number' && Number.isFinite(database.ltscale) && database.ltscale > 0) {
+    header.lineTypeScale = database.ltscale
+  }
 
-  // Use standard txt.shx on Standard text style to avoid missing font dialogs.
+  // Copy all linetypes (dashed, center, hidden, etc.) so dashed lines stay dashed.
+  const lineTypeMap = new Map<string, LineType>()
+  for (const existingLt of lineTypes) {
+    lineTypeMap.set(existingLt.name, existingLt)
+    lineTypeMap.set(existingLt.name.toLowerCase(), existingLt)
+  }
+  const ltIter = database.tables.linetypeTable.newIterator()
+  for (const srcLt of ltIter) {
+    const name = (srcLt.name || '').trim()
+    if (!name) continue
+    if (lineTypeMap.has(name) || lineTypeMap.has(name.toLowerCase())) continue
+    const lt = new LineType(name)
+    lt.description = srcLt.comments ?? ''
+    const numDashes = srcLt.numDashes ?? 0
+    for (let i = 0; i < numDashes; i++) {
+      const len = srcLt.dashLengthAt(i)
+      if (Number.isFinite(len)) {
+        const seg = new LineTypeSegment()
+        seg.length = len
+        lt.addSegment(seg)
+      }
+    }
+    lineTypes.add(lt)
+    lineTypeMap.set(name, lt)
+    lineTypeMap.set(name.toLowerCase(), lt)
+  }
+
+  // Copy all text styles so fonts & bigfonts are preserved (fallback Standard -> txt.shx).
+  const textStyleMap = new Map<string, TextStyle>()
   for (const style of textStyles) {
-    if (style.name.toLowerCase() === 'standard') {
+    if (style.name.toLowerCase() === 'standard' && !style.filename) {
       style.filename = 'txt.shx'
+    }
+    textStyleMap.set(style.name, style)
+    textStyleMap.set(style.name.toLowerCase(), style)
+  }
+  const tsIter = database.tables.textStyleTable.newIterator()
+  for (const srcTs of tsIter) {
+    const name = (srcTs.name || '').trim()
+    if (!name) continue
+    const existing = textStyleMap.get(name) ?? textStyleMap.get(name.toLowerCase())
+    const target = existing ?? new TextStyle(name)
+    const rawFile = (srcTs.fileName || '').trim()
+    if (rawFile) {
+      target.filename = rawFile
+    } else if (!target.filename) {
+      target.filename = 'txt.shx'
+    }
+    const bigFont = (srcTs.bigFontFileName || '').trim()
+    if (bigFont) target.bigFontFilename = bigFont
+    if (Number.isFinite(srcTs.textSize) && srcTs.textSize >= 0) {
+      target.height = srcTs.textSize
+    }
+    if (Number.isFinite(srcTs.xScale) && srcTs.xScale > 0) {
+      target.width = srcTs.xScale
+    }
+    if (Number.isFinite(srcTs.obliquingAngle)) {
+      target.obliqueAngle = srcTs.obliquingAngle
+    }
+    if (!existing) {
+      textStyles.add(target)
+      textStyleMap.set(name, target)
+      textStyleMap.set(name.toLowerCase(), target)
     }
   }
 
@@ -556,12 +724,20 @@ export function buildCadDocumentFromDatabase(
         colorIndex?: number
         RGB?: number
       },
-      new Color(7)
+      new Color(7),
+      false
     )
     target.lineWeight = sanitizeLineWeight(
       srcLayer.lineWeight,
       LineWeightType.Default
     )
+    const layerLtName = (srcLayer.linetype || '').trim()
+    if (layerLtName) {
+      const lt =
+        lineTypeMap.get(layerLtName) ??
+        lineTypeMap.get(layerLtName.toLowerCase())
+      if (lt) target.lineType = lt
+    }
     target.isOn = !srcLayer.isOff
     if (!existing) {
       layers.add(target)
@@ -581,6 +757,8 @@ export function buildCadDocumentFromDatabase(
     database,
     layerMap,
     defaultLayer,
+    lineTypeMap,
+    textStyleMap,
     blockMap,
     buildingBlocks: new Set<string>()
   }
