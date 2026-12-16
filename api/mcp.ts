@@ -370,6 +370,85 @@ async function handleRemoteMcp(req: HttpRequestLike, res: HttpResponseLike) {
   }
 }
 
+const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{6,32}$/
+
+// --- H. 短連結分享端點（POST /api/share 上傳、GET /api/share?id= 讀取，使用 Vercel Blob） ---
+async function handleShareEndpoint(req: HttpRequestLike, res: HttpResponseLike) {
+  if (!String(process.env.BLOB_READ_WRITE_TOKEN || '').trim()) {
+    return res.status(501).json({
+      ok: false,
+      error: 'BLOB_NOT_CONFIGURED',
+      message: 'Vercel Blob Storage is not connected (missing BLOB_READ_WRITE_TOKEN).'
+    })
+  }
+
+  const { put, list } = await import('@vercel/blob')
+
+  if (req.method === 'POST') {
+    const body =
+      req.body && typeof req.body === 'object'
+        ? (req.body as { name?: string; dxfz?: string })
+        : {}
+    const dxfz = typeof body.dxfz === 'string' ? body.dxfz.trim() : ''
+    if (!dxfz) {
+      return res.status(400).json({ ok: false, error: 'Missing dxfz payload' })
+    }
+    const rawName = typeof body.name === 'string' ? body.name.trim() : 'drawing.dxf'
+    const name = rawName.toLowerCase().endsWith('.dxf') ? rawName : `${rawName}.dxf`
+    const id = crypto.randomBytes(6).toString('base64url')
+    const pathname = `web-cad-shares/${id}.json`
+
+    await put(pathname, JSON.stringify({ name, dxfz }), {
+      access: 'public',
+      contentType: 'application/json',
+      addRandomSuffix: false
+    })
+
+    const origin = resolveAppOrigin(req)
+    res.setHeader('Cache-Control', 'no-store')
+    return res.status(200).json({
+      ok: true,
+      id,
+      name,
+      shareUrl: `${origin}/?share=${id}`
+    })
+  }
+
+  if (req.method === 'GET') {
+    const id = getQueryString(req.query, 'id').trim()
+    if (!SHARE_ID_PATTERN.test(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid share id' })
+    }
+    const pathname = `web-cad-shares/${id}.json`
+    const result = await list({ prefix: pathname, limit: 1 })
+    const blob = result.blobs.find(b => b.pathname === pathname) ?? result.blobs[0]
+    if (!blob?.url) {
+      return res.status(404).json({ ok: false, error: 'Shared drawing not found' })
+    }
+
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 4500)
+    try {
+      const resp = await fetch(blob.url, { signal: controller.signal })
+      if (!resp.ok) {
+        return res.status(502).json({ ok: false, error: 'Failed to read shared drawing' })
+      }
+      const data = (await resp.json()) as { name?: string; dxfz?: string }
+      res.setHeader('Cache-Control', 'public, max-age=3600')
+      return res.status(200).json({
+        ok: true,
+        id,
+        name: data.name || 'shared-drawing.dxf',
+        dxfz: data.dxfz || ''
+      })
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  return res.status(405).json({ ok: false, error: 'Method not allowed' })
+}
+
 export default async function handler(
   req: HttpRequestLike,
   res: HttpResponseLike
@@ -385,6 +464,11 @@ export default async function handler(
 
   const pathOnly = String(req.url || '').split('?')[0]
   const mcpAction = getQueryString(req.query, 'mcpAction').toLowerCase()
+
+  // 0. 雲端短連結分享（複用同一 Function，不增加 Vercel Function 數）
+  if (mcpAction === 'share' || pathOnly === '/api/share') {
+    return await handleShareEndpoint(req, res)
+  }
 
   // 1. Google 登入換取個人專屬 MCP 連結
   if (mcpAction === 'auth' || pathOnly === '/api/mcp-auth') {

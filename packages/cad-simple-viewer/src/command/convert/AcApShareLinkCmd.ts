@@ -106,20 +106,45 @@ export class AcApShareLinkCmd extends AcEdCommand {
         const compressed = await compressDeflateRaw(text)
         const encoded = bytesToBase64Url(compressed)
 
-        if (encoded.length > MAX_SHARE_URL_COMPRESSED_CHARS) {
-          window.alert(AcApI18n.t('main.message.shareLinkTooLarge'))
-          return
-        }
-
         const rawName = (doc.fileName || doc.docTitle || 'drawing').trim()
         const baseName = rawName.replace(/\.[^.]+$/, '') || 'drawing'
         const fileName = `${baseName}.dxf`
 
-        const params = new URLSearchParams({
-          dxfz: encoded,
-          name: fileName
-        })
-        const shareUrl = `${window.location.origin}${window.location.pathname}#${params.toString()}`
+        let shareUrl = ''
+
+        // 1. Prefer short cloud share link via /api/share (Vercel Blob) so large
+        // drawings (up to several MB) get a clean short URL.
+        try {
+          const resp = await fetch('/api/share', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: fileName, dxfz: encoded })
+          })
+          if (resp.ok) {
+            const data = (await resp.json()) as { shareUrl?: string }
+            if (data.shareUrl) {
+              shareUrl = data.shareUrl
+            }
+          }
+        } catch {
+          // Fall back to inline hash URL below.
+        }
+
+        // 2. Fallback to inline #dxfz= URL hash when Vercel Blob is not configured.
+        if (!shareUrl) {
+          if (encoded.length > MAX_SHARE_URL_COMPRESSED_CHARS) {
+            const kb = Math.round(encoded.length / 1024)
+            window.alert(
+              `${AcApI18n.t('main.message.shareLinkTooLarge')}\n(${kb} KB compressed — 如需分享大圖紙，請在 Vercel Storage 啟用免費 Blob 即可產生短連結)`
+            )
+            return
+          }
+          const params = new URLSearchParams({
+            dxfz: encoded,
+            name: fileName
+          })
+          shareUrl = `${window.location.origin}${window.location.pathname}#${params.toString()}`
+        }
 
         let copied = false
         try {

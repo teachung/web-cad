@@ -58,6 +58,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.0",
     "@node-projects/acad-ts": "^3.10.0",
+    "@vercel/blob": "^2.9.0",
     "zod": "^3.24.0"
   },
   "devDependencies": {
@@ -70,12 +71,12 @@
     "@types/node": "^24.0.0",
     "@types/rollup-plugin-peer-deps-external": "^2.2.5",
     "@typescript-eslint/parser": "^8.4.0",
+    "esbuild": "^0.25.12",
     "eslint": "^9.9.1",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.2.1",
     "eslint-plugin-simple-import-sort": "^12.1.1",
     "eslint-plugin-vue": "^9.28.0",
-    "esbuild": "^0.25.12",
     "globals": "^15.9.0",
     "jest": "^30.4.2",
     "jest-environment-jsdom": "^30.4.1",

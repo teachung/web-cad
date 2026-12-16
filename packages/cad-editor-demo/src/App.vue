@@ -354,36 +354,65 @@ const decodeBase64UrlToBytes = (value: string): Uint8Array => {
   return bytes
 }
 
+const openCompressedDxf = async (dxfz: string, rawName: string) => {
+  if (!dxfz || typeof DecompressionStream === 'undefined') return false
+  try {
+    const compressed = decodeBase64UrlToBytes(dxfz)
+    const ds = new DecompressionStream('deflate-raw')
+    const decompressed = await new Response(
+      new Blob([compressed as BlobPart]).stream().pipeThrough(ds)
+    ).arrayBuffer()
+    const fileName = rawName.toLowerCase().endsWith('.dxf')
+      ? rawName
+      : `${rawName}.dxf`
+    const file = new File([decompressed], fileName, {
+      type: 'application/dxf'
+    })
+    await openViewer(() => {
+      store.isNewDrawing = false
+      store.selectedUrl = null
+      store.selectedFile = file
+    })
+    return true
+  } catch (error) {
+    log.warn('Failed to decode compressed drawing:', error)
+    return false
+  }
+}
+
 const openFromQueryParams = async () => {
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
   const queryParams = new URLSearchParams(window.location.search)
+  const shareId = queryParams.get('share') || hashParams.get('share')
   const dxfz = hashParams.get('dxfz') || queryParams.get('dxfz')
   const urlParam = hashParams.get('url') || queryParams.get('url')
 
-  if (dxfz && typeof DecompressionStream !== 'undefined') {
+  if (shareId) {
     try {
-      const compressed = decodeBase64UrlToBytes(dxfz)
-      const ds = new DecompressionStream('deflate-raw')
-      const decompressed = await new Response(
-        new Blob([compressed as BlobPart]).stream().pipeThrough(ds)
-      ).arrayBuffer()
-      const rawName =
-        (hashParams.get('name') || queryParams.get('name'))?.trim() ||
-        'shared-drawing.dxf'
-      const fileName = rawName.toLowerCase().endsWith('.dxf')
-        ? rawName
-        : `${rawName}.dxf`
-      const file = new File([decompressed], fileName, {
-        type: 'application/dxf'
-      })
-      await openViewer(() => {
-        store.isNewDrawing = false
-        store.selectedUrl = null
-        store.selectedFile = file
-      })
-      return
+      const resp = await fetch(`/api/share?id=${encodeURIComponent(shareId)}`)
+      if (resp.ok) {
+        const data = (await resp.json()) as { name?: string; dxfz?: string }
+        if (
+          data.dxfz &&
+          (await openCompressedDxf(
+            data.dxfz,
+            data.name?.trim() || 'shared-drawing.dxf'
+          ))
+        ) {
+          return
+        }
+      }
     } catch (error) {
-      log.warn('Failed to decode ?dxfz= drawing from URL:', error)
+      log.warn('Failed to load ?share= drawing:', error)
+    }
+  }
+
+  if (dxfz) {
+    const rawName =
+      (hashParams.get('name') || queryParams.get('name'))?.trim() ||
+      'shared-drawing.dxf'
+    if (await openCompressedDxf(dxfz, rawName)) {
+      return
     }
   }
 
