@@ -1,5 +1,6 @@
 import {
   AcDbArc,
+  AcDbBlockReference,
   AcDbCircle,
   type AcDbDatabase,
   AcDbDimension,
@@ -16,6 +17,7 @@ import {
   AcdbPlaceHolder,
   Arc,
   AttachmentPointType,
+  BlockRecord,
   CadDictionaryWithDefault,
   CadDocument,
   Circle,
@@ -25,6 +27,7 @@ import {
   DxfWriter,
   Ellipse,
   type Entity,
+  Insert,
   Layer,
   Line,
   LineWeightType,
@@ -33,6 +36,8 @@ import {
   MText,
   Point,
   TextEntity,
+  TextHorizontalAlignment,
+  TextVerticalAlignmentType,
   UnitsType,
   XY,
   XYZ
@@ -181,13 +186,67 @@ function applyCommonEntityProps(
   )
 }
 
+interface ConvertContext {
+  doc: CadDocument
+  database: AcDbDatabase
+  layerMap: Map<string, Layer>
+  defaultLayer: Layer
+  blockMap: Map<string, BlockRecord>
+  buildingBlocks: Set<string>
+}
+
+function getOrCreateBlockRecord(
+  blockName: string,
+  srcBlock:
+    | {
+        name?: string
+        origin?: { x: number; y: number; z?: number }
+        newIterator(): Iterable<AcDbEntity>
+      }
+    | undefined,
+  ctx: ConvertContext
+): BlockRecord | undefined {
+  const cleanName = (blockName || srcBlock?.name || '').trim()
+  if (!cleanName || cleanName.startsWith('*Model_Space') || cleanName.startsWith('*Paper_Space')) {
+    return undefined
+  }
+  const key = cleanName.toLowerCase()
+  const existing = ctx.blockMap.get(key)
+  if (existing) return existing
+  if (!srcBlock || ctx.buildingBlocks.has(key)) return undefined
+
+  ctx.buildingBlocks.add(key)
+  try {
+    const blockRecord = new BlockRecord(cleanName)
+    if (srcBlock.origin && blockRecord.blockEntity) {
+      blockRecord.blockEntity.basePoint = new XYZ(
+        srcBlock.origin.x || 0,
+        srcBlock.origin.y || 0,
+        srcBlock.origin.z || 0
+      )
+    }
+    ctx.doc.blockRecords?.add(blockRecord)
+    ctx.blockMap.set(key, blockRecord)
+
+    const dummyBounds = createBounds()
+    for (const sub of srcBlock.newIterator()) {
+      const converted = convertEntity(sub, ctx, dummyBounds)
+      for (const item of converted) {
+        blockRecord.entities.add(item)
+      }
+    }
+    return blockRecord
+  } finally {
+    ctx.buildingBlocks.delete(key)
+  }
+}
+
 function convertEntity(
   entity: AcDbEntity,
-  database: AcDbDatabase,
-  layerMap: Map<string, Layer>,
-  defaultLayer: Layer,
+  ctx: ConvertContext,
   bounds: BoundsAccumulator
 ): Entity[] {
+  const { database, layerMap, defaultLayer } = ctx
   if (entity instanceof AcDbLine) {
     const s = entity.startPoint
     const e = entity.endPoint
@@ -284,19 +343,31 @@ function convertEntity(
   if (entity instanceof AcDbMText) {
     const loc = entity.location
     const rot = Number.isFinite(entity.rotation) ? entity.rotation : 0
+    const dir = entity.direction
+    const dirLen =
+      dir && Number.isFinite(dir.x) && Number.isFinite(dir.y)
+        ? Math.hypot(dir.x, dir.y, dir.z ?? 0)
+        : 0
     const mt = new MText()
     mt.insertPoint = new XYZ(loc.x, loc.y, loc.z ?? 0)
     // Always set a non-zero unit direction vector to satisfy AutoCAD MTEXT spec.
-    mt.alignmentPoint = new XYZ(Math.cos(rot), Math.sin(rot), 0)
+    mt.alignmentPoint =
+      dirLen > 1e-6
+        ? new XYZ(dir.x / dirLen, dir.y / dirLen, (dir.z ?? 0) / dirLen)
+        : new XYZ(Math.cos(rot), Math.sin(rot), 0)
     mt.value = entity.contents ?? ''
     mt.height =
       Number.isFinite(entity.height) && entity.height > 0 ? entity.height : 2.5
     mt.rectangleWidth =
       Number.isFinite(entity.width) && entity.width > 0 ? entity.width : 0
-    const ap = entity.attachmentPoint as unknown as number
+    const rawAp = entity.attachmentPoint as unknown as number
+    let mappedAp = rawAp
+    if (rawAp === 10) mappedAp = 7 // BaselineLeft -> BottomLeft
+    else if (rawAp === 11) mappedAp = 8 // BaselineCenter -> BottomCenter
+    else if (rawAp === 12) mappedAp = 9 // BaselineRight -> BottomRight
     mt.attachmentPoint =
-      typeof ap === 'number' && ap >= 1 && ap <= 9
-        ? (ap as unknown as AttachmentPointType)
+      typeof mappedAp === 'number' && mappedAp >= 1 && mappedAp <= 9
+        ? (mappedAp as unknown as AttachmentPointType)
         : AttachmentPointType.TopLeft
     applyCommonEntityProps(mt, entity, layerMap, defaultLayer)
     expandBounds(bounds, loc.x, loc.y, loc.z ?? 0)
@@ -312,10 +383,76 @@ function convertEntity(
     txt.height =
       Number.isFinite(entity.height) && entity.height > 0 ? entity.height : 2.5
     txt.rotation = Number.isFinite(entity.rotation) ? entity.rotation : 0
+    if (Number.isFinite(entity.widthFactor) && entity.widthFactor > 0) {
+      txt.widthFactor = entity.widthFactor
+    }
+    if (Number.isFinite(entity.oblique)) {
+      txt.obliqueAngle = entity.oblique
+    }
+    const hMode = entity.horizontalMode as unknown as number
+    const vMode = entity.verticalMode as unknown as number
+    if (typeof hMode === 'number' && hMode >= 0 && hMode <= 5) {
+      txt.horizontalAlignment = hMode as unknown as TextHorizontalAlignment
+    }
+    if (typeof vMode === 'number' && vMode >= 0 && vMode <= 3) {
+      txt.verticalAlignment = vMode as unknown as TextVerticalAlignmentType
+    }
+    const ap = entity.alignmentPoint
+    if (
+      ap &&
+      (entity.hasAlignmentPoint || hMode !== 0 || vMode !== 0) &&
+      Number.isFinite(ap.x) &&
+      Number.isFinite(ap.y)
+    ) {
+      txt.alignmentPoint = new XYZ(ap.x, ap.y, ap.z ?? 0)
+      expandBounds(bounds, ap.x, ap.y, ap.z ?? 0)
+    } else {
+      expandBounds(bounds, pos.x, pos.y, pos.z ?? 0)
+      expandBounds(bounds, pos.x + txt.height, pos.y + txt.height, pos.z ?? 0)
+    }
     applyCommonEntityProps(txt, entity, layerMap, defaultLayer)
-    expandBounds(bounds, pos.x, pos.y, pos.z ?? 0)
-    expandBounds(bounds, pos.x + txt.height, pos.y + txt.height, pos.z ?? 0)
     return [txt]
+  }
+
+  if (entity instanceof AcDbBlockReference) {
+    const srcBlock =
+      entity.blockTableRecord ??
+      (entity.blockName
+        ? database.tables.blockTable.getAt(entity.blockName)
+        : undefined)
+    const blockRecord = getOrCreateBlockRecord(
+      entity.blockName,
+      srcBlock as
+        | {
+            name?: string
+            origin?: { x: number; y: number; z?: number }
+            newIterator(): Iterable<AcDbEntity>
+          }
+        | undefined,
+      ctx
+    )
+    if (!blockRecord) return []
+    const pos = entity.position
+    const sf = entity.scaleFactors
+    const ins = new Insert(blockRecord)
+    ins.insertPoint = new XYZ(pos.x, pos.y, pos.z ?? 0)
+    ins.xScale = sf && Number.isFinite(sf.x) && sf.x !== 0 ? sf.x : 1
+    ins.yScale = sf && Number.isFinite(sf.y) && sf.y !== 0 ? sf.y : 1
+    ins.zScale = sf && Number.isFinite(sf.z) && sf.z !== 0 ? sf.z : 1
+    ins.rotation = Number.isFinite(entity.rotation) ? entity.rotation : 0
+    applyCommonEntityProps(ins, entity, layerMap, defaultLayer)
+    try {
+      const ext = entity.geometricExtents
+      if (ext && !ext.isEmpty()) {
+        expandBounds(bounds, ext.min.x, ext.min.y, ext.min.z ?? 0)
+        expandBounds(bounds, ext.max.x, ext.max.y, ext.max.z ?? 0)
+      } else {
+        expandBounds(bounds, pos.x, pos.y, pos.z ?? 0)
+      }
+    } catch {
+      expandBounds(bounds, pos.x, pos.y, pos.z ?? 0)
+    }
+    return [ins]
   }
 
   if (entity instanceof AcDbPoint) {
@@ -336,9 +473,7 @@ function convertEntity(
         const subEntities: Entity[] = []
         const iter = blockRecord.newIterator()
         for (const sub of iter) {
-          subEntities.push(
-            ...convertEntity(sub, database, layerMap, defaultLayer, bounds)
-          )
+          subEntities.push(...convertEntity(sub, ctx, bounds))
         }
         if (subEntities.length > 0) return subEntities
       }
@@ -437,18 +572,24 @@ export function buildCadDocumentFromDatabase(
 
   // Convert all model-space entities and compute bounding box.
   const bounds = createBounds()
+  const blockMap = new Map<string, BlockRecord>()
+  for (const existingBlock of doc.blockRecords ?? []) {
+    blockMap.set(existingBlock.name.toLowerCase(), existingBlock)
+  }
+  const convertCtx: ConvertContext = {
+    doc,
+    database,
+    layerMap,
+    defaultLayer,
+    blockMap,
+    buildingBlocks: new Set<string>()
+  }
   let entityCount = 0
   const modelSpace = database.tables.blockTable.modelSpace
   if (modelSpace) {
     const entityIter = modelSpace.newIterator()
     for (const srcEntity of entityIter) {
-      const converted = convertEntity(
-        srcEntity,
-        database,
-        layerMap,
-        defaultLayer,
-        bounds
-      )
+      const converted = convertEntity(srcEntity, convertCtx, bounds)
       for (const item of converted) {
         entities.add(item)
         entityCount++

@@ -28,7 +28,7 @@ export interface RemoteMcpServerOptions {
 }
 
 const EXTERNAL_FETCH_TIMEOUT_MS = 4500
-const MAX_URL_COMPRESSED_CHARS = 24_000
+const MAX_URL_COMPRESSED_CHARS = 200_000
 const MAX_RETURNED_DXF_CHARS = 120_000
 
 function toTextResult(payload: unknown, isError = false) {
@@ -112,7 +112,7 @@ function buildViewerShareUrl(
     dxfz: compressed,
     name: title
   })
-  return { viewerUrl: `${cleanOrigin}/?${params.toString()}` }
+  return { viewerUrl: `${cleanOrigin}/#${params.toString()}` }
 }
 
 /**

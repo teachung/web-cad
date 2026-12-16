@@ -3,7 +3,9 @@ import { AcEdCommand } from '../../editor/index.js'
 import { AcApI18n } from '../../i18n/index.js'
 import { exportDatabaseToDxf } from './AcApCadDocumentExporter.js'
 
-const MAX_SHARE_URL_COMPRESSED_CHARS = 24_000
+// Hash fragments (#dxfz=...) are never sent to the HTTP server, so modern
+// browsers safely handle much larger drawings (~1MB+ uncompressed DXF).
+const MAX_SHARE_URL_COMPRESSED_CHARS = 200_000
 
 function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = ''
@@ -117,7 +119,7 @@ export class AcApShareLinkCmd extends AcEdCommand {
           dxfz: encoded,
           name: fileName
         })
-        const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`
+        const shareUrl = `${window.location.origin}${window.location.pathname}#${params.toString()}`
 
         let copied = false
         try {

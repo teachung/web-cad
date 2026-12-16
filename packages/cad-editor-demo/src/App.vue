@@ -355,9 +355,10 @@ const decodeBase64UrlToBytes = (value: string): Uint8Array => {
 }
 
 const openFromQueryParams = async () => {
-  const params = new URLSearchParams(window.location.search)
-  const dxfz = params.get('dxfz')
-  const urlParam = params.get('url')
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const queryParams = new URLSearchParams(window.location.search)
+  const dxfz = hashParams.get('dxfz') || queryParams.get('dxfz')
+  const urlParam = hashParams.get('url') || queryParams.get('url')
 
   if (dxfz && typeof DecompressionStream !== 'undefined') {
     try {
@@ -366,7 +367,9 @@ const openFromQueryParams = async () => {
       const decompressed = await new Response(
         new Blob([compressed as BlobPart]).stream().pipeThrough(ds)
       ).arrayBuffer()
-      const rawName = params.get('name')?.trim() || 'shared-drawing.dxf'
+      const rawName =
+        (hashParams.get('name') || queryParams.get('name'))?.trim() ||
+        'shared-drawing.dxf'
       const fileName = rawName.toLowerCase().endsWith('.dxf')
         ? rawName
         : `${rawName}.dxf`
