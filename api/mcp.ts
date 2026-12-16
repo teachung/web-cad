@@ -383,19 +383,21 @@ function resolveBlobToken(): string {
   return ''
 }
 
-// --- H. 短連結分享端點（POST /api/share 上傳、GET /api/share?id= 讀取，支援 Private & Public Vercel Blob） ---
+// --- H. 短連結分享端點（POST /api/share 上傳、GET /api/share?id= 讀取，支援 OIDC / Token 及 Private / Public Blob） ---
 async function handleShareEndpoint(req: HttpRequestLike, res: HttpResponseLike) {
   const token = resolveBlobToken()
-  if (!token) {
+  const hasOidcStore = Boolean(String(process.env.BLOB_STORE_ID || '').trim())
+  if (!token && !hasOidcStore) {
     return res.status(501).json({
       ok: false,
       error: 'BLOB_NOT_CONFIGURED',
       message:
-        'Vercel Blob Storage is not connected (missing BLOB_READ_WRITE_TOKEN).'
+        'Vercel Blob Storage is not connected (missing BLOB_STORE_ID / BLOB_READ_WRITE_TOKEN).'
     })
   }
 
   const { put, get } = await import('@vercel/blob')
+  const authOpts = token ? { token } : {}
 
   if (req.method === 'POST') {
     const body =
@@ -418,14 +420,14 @@ async function handleShareEndpoint(req: HttpRequestLike, res: HttpResponseLike) 
     try {
       await put(pathname, payload, {
         access: 'private',
-        token,
+        ...authOpts,
         contentType: 'application/json',
         addRandomSuffix: false
       })
     } catch {
       await put(pathname, payload, {
         access: 'public',
-        token,
+        ...authOpts,
         contentType: 'application/json',
         addRandomSuffix: false
       })
@@ -448,13 +450,15 @@ async function handleShareEndpoint(req: HttpRequestLike, res: HttpResponseLike) 
     }
     const pathname = `web-cad-shares/${id}.json`
 
-    let blobResult = await get(pathname, { access: 'private', token }).catch(
-      () => null
-    )
+    let blobResult = await get(pathname, {
+      access: 'private',
+      ...authOpts
+    }).catch(() => null)
     if (!blobResult) {
-      blobResult = await get(pathname, { access: 'public', token }).catch(
-        () => null
-      )
+      blobResult = await get(pathname, {
+        access: 'public',
+        ...authOpts
+      }).catch(() => null)
     }
     if (!blobResult || !blobResult.stream) {
       return res
