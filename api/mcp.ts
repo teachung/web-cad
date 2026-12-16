@@ -372,17 +372,30 @@ async function handleRemoteMcp(req: HttpRequestLike, res: HttpResponseLike) {
 
 const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{6,32}$/
 
-// --- H. 短連結分享端點（POST /api/share 上傳、GET /api/share?id= 讀取，使用 Vercel Blob） ---
+function resolveBlobToken(): string {
+  const direct = String(process.env.BLOB_READ_WRITE_TOKEN || '').trim()
+  if (direct) return direct
+  for (const [key, val] of Object.entries(process.env)) {
+    if (key.endsWith('_READ_WRITE_TOKEN') && typeof val === 'string' && val.trim()) {
+      return val.trim()
+    }
+  }
+  return ''
+}
+
+// --- H. 短連結分享端點（POST /api/share 上傳、GET /api/share?id= 讀取，支援 Private & Public Vercel Blob） ---
 async function handleShareEndpoint(req: HttpRequestLike, res: HttpResponseLike) {
-  if (!String(process.env.BLOB_READ_WRITE_TOKEN || '').trim()) {
+  const token = resolveBlobToken()
+  if (!token) {
     return res.status(501).json({
       ok: false,
       error: 'BLOB_NOT_CONFIGURED',
-      message: 'Vercel Blob Storage is not connected (missing BLOB_READ_WRITE_TOKEN).'
+      message:
+        'Vercel Blob Storage is not connected (missing BLOB_READ_WRITE_TOKEN).'
     })
   }
 
-  const { put, list } = await import('@vercel/blob')
+  const { put, get } = await import('@vercel/blob')
 
   if (req.method === 'POST') {
     const body =
@@ -393,16 +406,30 @@ async function handleShareEndpoint(req: HttpRequestLike, res: HttpResponseLike) 
     if (!dxfz) {
       return res.status(400).json({ ok: false, error: 'Missing dxfz payload' })
     }
-    const rawName = typeof body.name === 'string' ? body.name.trim() : 'drawing.dxf'
-    const name = rawName.toLowerCase().endsWith('.dxf') ? rawName : `${rawName}.dxf`
+    const rawName =
+      typeof body.name === 'string' ? body.name.trim() : 'drawing.dxf'
+    const name = rawName.toLowerCase().endsWith('.dxf')
+      ? rawName
+      : `${rawName}.dxf`
     const id = crypto.randomBytes(6).toString('base64url')
     const pathname = `web-cad-shares/${id}.json`
+    const payload = JSON.stringify({ name, dxfz })
 
-    await put(pathname, JSON.stringify({ name, dxfz }), {
-      access: 'public',
-      contentType: 'application/json',
-      addRandomSuffix: false
-    })
+    try {
+      await put(pathname, payload, {
+        access: 'private',
+        token,
+        contentType: 'application/json',
+        addRandomSuffix: false
+      })
+    } catch {
+      await put(pathname, payload, {
+        access: 'public',
+        token,
+        contentType: 'application/json',
+        addRandomSuffix: false
+      })
+    }
 
     const origin = resolveAppOrigin(req)
     res.setHeader('Cache-Control', 'no-store')
@@ -420,30 +447,32 @@ async function handleShareEndpoint(req: HttpRequestLike, res: HttpResponseLike) 
       return res.status(400).json({ ok: false, error: 'Invalid share id' })
     }
     const pathname = `web-cad-shares/${id}.json`
-    const result = await list({ prefix: pathname, limit: 1 })
-    const blob = result.blobs.find(b => b.pathname === pathname) ?? result.blobs[0]
-    if (!blob?.url) {
-      return res.status(404).json({ ok: false, error: 'Shared drawing not found' })
+
+    let blobResult = await get(pathname, { access: 'private', token }).catch(
+      () => null
+    )
+    if (!blobResult) {
+      blobResult = await get(pathname, { access: 'public', token }).catch(
+        () => null
+      )
+    }
+    if (!blobResult || !blobResult.stream) {
+      return res
+        .status(404)
+        .json({ ok: false, error: 'Shared drawing not found' })
     }
 
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 4500)
-    try {
-      const resp = await fetch(blob.url, { signal: controller.signal })
-      if (!resp.ok) {
-        return res.status(502).json({ ok: false, error: 'Failed to read shared drawing' })
-      }
-      const data = (await resp.json()) as { name?: string; dxfz?: string }
-      res.setHeader('Cache-Control', 'public, max-age=3600')
-      return res.status(200).json({
-        ok: true,
-        id,
-        name: data.name || 'shared-drawing.dxf',
-        dxfz: data.dxfz || ''
-      })
-    } finally {
-      clearTimeout(timer)
+    const data = (await new Response(blobResult.stream).json()) as {
+      name?: string
+      dxfz?: string
     }
+    res.setHeader('Cache-Control', 'public, max-age=3600')
+    return res.status(200).json({
+      ok: true,
+      id,
+      name: data.name || 'shared-drawing.dxf',
+      dxfz: data.dxfz || ''
+    })
   }
 
   return res.status(405).json({ ok: false, error: 'Method not allowed' })
