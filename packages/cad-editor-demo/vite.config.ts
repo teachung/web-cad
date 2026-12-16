@@ -298,6 +298,10 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     base: './',
+    esbuild: {
+      // Preserve class names for @node-projects/acad-ts DxfMap reflection.
+      keepNames: true
+    },
     resolve: {
       alias: aliases
     },

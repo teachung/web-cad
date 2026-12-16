@@ -97,38 +97,44 @@ function showShareLinkDialog(url: string, copied: boolean): void {
  */
 export class AcApShareLinkCmd extends AcEdCommand {
   async execute(_context: AcApContext) {
-    await this.withBusyIndicator(async () => {
-      const doc = AcApDocManager.instance.curDocument
-      const { text } = exportDatabaseToDxf(doc.database, 'AC1027')
-      const compressed = await compressDeflateRaw(text)
-      const encoded = bytesToBase64Url(compressed)
+    try {
+      await this.withBusyIndicator(async () => {
+        const doc = AcApDocManager.instance.curDocument
+        const { text } = exportDatabaseToDxf(doc.database, 'AC1027')
+        const compressed = await compressDeflateRaw(text)
+        const encoded = bytesToBase64Url(compressed)
 
-      if (encoded.length > MAX_SHARE_URL_COMPRESSED_CHARS) {
-        window.alert(AcApI18n.t('main.message.shareLinkTooLarge'))
-        return
-      }
-
-      const rawName = (doc.fileName || doc.docTitle || 'drawing').trim()
-      const baseName = rawName.replace(/\.[^.]+$/, '') || 'drawing'
-      const fileName = `${baseName}.dxf`
-
-      const params = new URLSearchParams({
-        dxfz: encoded,
-        name: fileName
-      })
-      const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`
-
-      let copied = false
-      try {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(shareUrl)
-          copied = true
+        if (encoded.length > MAX_SHARE_URL_COMPRESSED_CHARS) {
+          window.alert(AcApI18n.t('main.message.shareLinkTooLarge'))
+          return
         }
-      } catch {
-        copied = false
-      }
 
-      showShareLinkDialog(shareUrl, copied)
-    }, AcApI18n.t('main.message.generatingShareLink'))
+        const rawName = (doc.fileName || doc.docTitle || 'drawing').trim()
+        const baseName = rawName.replace(/\.[^.]+$/, '') || 'drawing'
+        const fileName = `${baseName}.dxf`
+
+        const params = new URLSearchParams({
+          dxfz: encoded,
+          name: fileName
+        })
+        const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`
+
+        let copied = false
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(shareUrl)
+            copied = true
+          }
+        } catch {
+          copied = false
+        }
+
+        showShareLinkDialog(shareUrl, copied)
+      }, AcApI18n.t('main.message.generatingShareLink'))
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      console.error('[ShareLink] Failed to generate share link:', error)
+      window.alert(`Share Link failed: ${msg}`)
+    }
   }
 }

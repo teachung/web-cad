@@ -6,6 +6,10 @@ const packageName = '@mlightcad/cad-script-core'
 const packageId = 'cad-script-core'
 
 export default defineConfig({
+  esbuild: {
+    // Preserve class names for @node-projects/acad-ts DxfMap reflection.
+    keepNames: true
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
