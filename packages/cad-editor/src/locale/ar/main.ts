@@ -4,6 +4,7 @@ export default {
     open: 'فتح رسم',
     drawingUnits: 'وحدات الرسم',
     exportMenu: 'تصدير',
+    shareLink: 'مشاركة الرابط',
     exportDwg: 'تصدير إلى DWG',
     export: 'تصدير إلى DXF',
     exportImage: 'تصدير إلى صورة',

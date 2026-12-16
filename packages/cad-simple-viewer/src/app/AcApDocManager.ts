@@ -40,6 +40,7 @@ import {
   AcApConvertToBmpCmd,
   AcApConvertToDwgCmd,
   AcApConvertToDxfCmd,
+  AcApShareLinkCmd,
   AcApConvertToJpgCmd,
   AcApConvertToPngCmd,
   AcApCopyBaseCmd,
@@ -2372,6 +2373,7 @@ export class AcApDocManager {
       addSystemCommand('bmpout', 'bmpout', new AcApConvertToBmpCmd())
       addSystemCommand('cdwg', 'cdwg', new AcApConvertToDwgCmd())
       addSystemCommand('cdxf', 'cdxf', new AcApConvertToDxfCmd())
+      addSystemCommand('sharelink', 'sharelink', new AcApShareLinkCmd())
       addSystemCommand('jpgout', 'jpgout', new AcApConvertToJpgCmd())
       addSystemCommand('pngout', 'pngout', new AcApConvertToPngCmd())
     }

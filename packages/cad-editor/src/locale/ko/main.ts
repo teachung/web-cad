@@ -4,6 +4,7 @@ export default {
     open: '도면 열기',
     drawingUnits: '도면 단위',
     exportMenu: '내보내기',
+    shareLink: '링크 공유',
     exportDwg: 'DWG로 내보내기',
     export: 'DXF로 내보내기',
     exportImage: '이미지로 내보내기',

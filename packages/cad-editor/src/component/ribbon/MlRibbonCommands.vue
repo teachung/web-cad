@@ -15,6 +15,7 @@ import {
 import {
   AcApConvertToDwgCmd,
   AcApConvertToDxfCmd,
+  AcApShareLinkCmd,
   acapCssColor,
   AcApDocManager,
   acapDrawStyleKindForCommand,
@@ -3753,6 +3754,10 @@ const fileMenuItems = computed<FileMenuItemModel[]>(() => {
       children: mlApplyPluginMenu(
         [
           {
+            id: 'ShareLink',
+            label: t('main.mainMenu.shareLink')
+          },
+          {
             id: 'ConvertDwg',
             label: t('main.mainMenu.exportDwg')
           },
@@ -3902,12 +3907,18 @@ const handleFileMenuSelect = async (command: unknown) => {
   if (typeof command !== 'string') return
   if (
     AcApDocManager.instance.disableExport &&
-    (command === 'Convert' || command === 'ConvertDwg' || command === 'PngOut')
+    (command === 'Convert' ||
+      command === 'ConvertDwg' ||
+      command === 'ShareLink' ||
+      command === 'PngOut')
   ) {
     return
   }
   if (mlRunPluginMenuItem(command)) return
-  if (command === 'ConvertDwg') {
+  if (command === 'ShareLink') {
+    const cmd = new AcApShareLinkCmd()
+    cmd.trigger(AcApDocManager.instance.context)
+  } else if (command === 'ConvertDwg') {
     const cmd = new AcApConvertToDwgCmd()
     cmd.trigger(AcApDocManager.instance.context)
   } else if (command === 'Convert') {
