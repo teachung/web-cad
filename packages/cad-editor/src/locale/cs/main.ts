@@ -311,6 +311,7 @@ export default {
       }
     },
     group: {
+      mcpBridge: 'MCP Most',
       smartBlocks: 'Chytré bloky',
       draw: 'Kreslení',
       dimension: 'Kóty',
@@ -386,6 +387,8 @@ export default {
       arc: 'Eliptický oblouk'
     },
     tooltip: {
+      mcpBridge:
+        'Propojí aktuální výkres s externí MCP AI (Gemini / Claude / Antigravity) pro živé úpravy (MCPBRIDGE).',
       searchConvert:
         'Vyhledá všechny kopie vybraných objektů a převede je na bloky (BSEARCH).',
       detectConvert:
@@ -562,6 +565,7 @@ export default {
       }
     },
     command: {
+      mcpBridge: 'MCP\nMost',
       searchConvert: 'Vyhledat a\npřevést',
       detectConvert: 'Detekovat a\npřevést',
       line: 'Úsečka',

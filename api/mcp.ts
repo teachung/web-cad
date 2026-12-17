@@ -341,7 +341,11 @@ async function handleRemoteMcp(req: HttpRequestLike, res: HttpResponseLike) {
     await getMcpModules()
   const server = createRemoteMcpServer({
     user: auth.user,
-    appOrigin: resolveAppOrigin(req)
+    appOrigin: resolveAppOrigin(req),
+    bridge: {
+      get: readBridgeSession,
+      put: writeBridgeSession
+    }
   })
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // 無狀態模式（必須！）
@@ -371,6 +375,16 @@ async function handleRemoteMcp(req: HttpRequestLike, res: HttpResponseLike) {
 }
 
 const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{6,32}$/
+const BRIDGE_ID_PATTERN = /^br_[A-Za-z0-9_-]{6,24}$/
+
+export interface BridgeSessionRecord {
+  id: string
+  name: string
+  dxfz: string
+  revision: number
+  updatedAt: string
+  updatedBy: 'browser' | 'mcp-ai'
+}
 
 function resolveBlobToken(): string {
   const direct = String(process.env.BLOB_READ_WRITE_TOKEN || '').trim()
@@ -381,6 +395,175 @@ function resolveBlobToken(): string {
     }
   }
   return ''
+}
+
+function hasBlobStorage(): boolean {
+  return Boolean(
+    resolveBlobToken() || String(process.env.BLOB_STORE_ID || '').trim()
+  )
+}
+
+async function readBlobJson<T>(pathname: string): Promise<T | null> {
+  if (!hasBlobStorage()) return null
+  const token = resolveBlobToken()
+  const authOpts = token ? { token } : {}
+  const { get } = await import('@vercel/blob')
+  let blobResult = await get(pathname, {
+    access: 'private',
+    ...authOpts
+  }).catch(() => null)
+  if (!blobResult) {
+    blobResult = await get(pathname, {
+      access: 'public',
+      ...authOpts
+    }).catch(() => null)
+  }
+  if (!blobResult || !blobResult.stream) return null
+  return (await new Response(blobResult.stream).json()) as T
+}
+
+async function writeBlobJson(pathname: string, payload: unknown): Promise<void> {
+  if (!hasBlobStorage()) {
+    throw new Error(
+      'Vercel Blob Storage is not connected (missing BLOB_STORE_ID / BLOB_READ_WRITE_TOKEN).'
+    )
+  }
+  const token = resolveBlobToken()
+  const authOpts = token ? { token } : {}
+  const { put } = await import('@vercel/blob')
+  const body = JSON.stringify(payload)
+  try {
+    await put(pathname, body, {
+      access: 'private',
+      ...authOpts,
+      contentType: 'application/json',
+      addRandomSuffix: false,
+      allowOverwrite: true
+    })
+  } catch {
+    await put(pathname, body, {
+      access: 'public',
+      ...authOpts,
+      contentType: 'application/json',
+      addRandomSuffix: false,
+      allowOverwrite: true
+    })
+  }
+}
+
+async function readBridgeSession(
+  sessionId: string
+): Promise<BridgeSessionRecord | null> {
+  const cleanId = sessionId.trim()
+  if (!BRIDGE_ID_PATTERN.test(cleanId)) return null
+  return await readBlobJson<BridgeSessionRecord>(`web-cad-bridge/${cleanId}.json`)
+}
+
+async function writeBridgeSession(
+  record: BridgeSessionRecord
+): Promise<BridgeSessionRecord> {
+  await writeBlobJson(`web-cad-bridge/${record.id}.json`, record)
+  return record
+}
+
+// --- I. 即時 MCP 橋接端點（POST /api/bridge 推送畫布、GET /api/bridge?id=&since= 輪詢 AI 更新） ---
+async function handleBridgeEndpoint(
+  req: HttpRequestLike,
+  res: HttpResponseLike
+) {
+  if (!hasBlobStorage()) {
+    return res.status(501).json({
+      ok: false,
+      error: 'BLOB_NOT_CONFIGURED',
+      message:
+        'Vercel Blob Storage is not connected (missing BLOB_STORE_ID / BLOB_READ_WRITE_TOKEN).'
+    })
+  }
+
+  if (req.method === 'POST') {
+    const body =
+      req.body && typeof req.body === 'object'
+        ? (req.body as { id?: string; name?: string; dxfz?: string })
+        : {}
+    const dxfz = typeof body.dxfz === 'string' ? body.dxfz.trim() : ''
+    if (!dxfz) {
+      return res.status(400).json({ ok: false, error: 'Missing dxfz payload' })
+    }
+    const rawName =
+      typeof body.name === 'string' ? body.name.trim() : 'drawing.dxf'
+    const name = rawName.toLowerCase().endsWith('.dxf')
+      ? rawName
+      : `${rawName}.dxf`
+
+    const requestedId = typeof body.id === 'string' ? body.id.trim() : ''
+    const existing =
+      requestedId && BRIDGE_ID_PATTERN.test(requestedId)
+        ? await readBridgeSession(requestedId)
+        : null
+    const id =
+      requestedId && BRIDGE_ID_PATTERN.test(requestedId)
+        ? requestedId
+        : `br_${crypto.randomBytes(5).toString('base64url')}`
+    const revision = (existing?.revision ?? 0) + 1
+    const record: BridgeSessionRecord = {
+      id,
+      name,
+      dxfz,
+      revision,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'browser'
+    }
+
+    await writeBridgeSession(record)
+    res.setHeader('Cache-Control', 'no-store')
+    return res.status(200).json({
+      ok: true,
+      id: record.id,
+      name: record.name,
+      revision: record.revision,
+      updatedAt: record.updatedAt
+    })
+  }
+
+  if (req.method === 'GET') {
+    const id = getQueryString(req.query, 'id').trim()
+    if (!BRIDGE_ID_PATTERN.test(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid bridge id' })
+    }
+    const sinceRaw = getQueryString(req.query, 'since').trim()
+    const since = sinceRaw ? Number(sinceRaw) : 0
+    const record = await readBridgeSession(id)
+    if (!record) {
+      return res
+        .status(404)
+        .json({ ok: false, error: 'Bridge session not found' })
+    }
+
+    res.setHeader('Cache-Control', 'no-store')
+    if (Number.isFinite(since) && since > 0 && record.revision <= since) {
+      return res.status(200).json({
+        ok: true,
+        changed: false,
+        id: record.id,
+        revision: record.revision,
+        updatedAt: record.updatedAt,
+        updatedBy: record.updatedBy
+      })
+    }
+
+    return res.status(200).json({
+      ok: true,
+      changed: true,
+      id: record.id,
+      name: record.name,
+      dxfz: record.dxfz,
+      revision: record.revision,
+      updatedAt: record.updatedAt,
+      updatedBy: record.updatedBy
+    })
+  }
+
+  return res.status(405).json({ ok: false, error: 'Method not allowed' })
 }
 
 // --- H. 短連結分享端點（POST /api/share 上傳、GET /api/share?id= 讀取，支援 OIDC / Token 及 Private / Public Blob） ---
@@ -498,7 +681,12 @@ export default async function handler(
   const pathOnly = String(req.url || '').split('?')[0]
   const mcpAction = getQueryString(req.query, 'mcpAction').toLowerCase()
 
-  // 0. 雲端短連結分享（複用同一 Function，不增加 Vercel Function 數）
+  // 0a. 即時 MCP 橋接（瀏覽器畫布與 MCP AI 雙向同步）
+  if (mcpAction === 'bridge' || pathOnly === '/api/bridge') {
+    return await handleBridgeEndpoint(req, res)
+  }
+
+  // 0b. 雲端短連結分享（複用同一 Function，不增加 Vercel Function 數）
   if (mcpAction === 'share' || pathOnly === '/api/share') {
     return await handleShareEndpoint(req, res)
   }

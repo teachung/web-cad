@@ -235,6 +235,7 @@ export default {
       }
     },
     group: {
+      mcpBridge: 'MCP Bridge',
       smartBlocks: 'Smart Blocks',
       draw: 'Draw',
       dimension: 'Dimension',
@@ -310,6 +311,8 @@ export default {
       arc: 'Elliptical Arc'
     },
     tooltip: {
+      mcpBridge:
+        'Connect the current drawing to an external MCP AI (Gemini / Claude / Antigravity) for live inspection and co-editing (MCPBRIDGE).',
       searchConvert:
         'Find all copies of the selected objects and convert them into blocks (BSEARCH).',
       detectConvert:
@@ -491,6 +494,7 @@ export default {
       }
     },
     command: {
+      mcpBridge: 'MCP\nBridge',
       searchConvert: 'Search and\nConvert',
       detectConvert: 'Detect and\nConvert',
       line: 'Line',

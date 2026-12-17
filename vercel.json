@@ -13,6 +13,10 @@
       "destination": "/api/mcp?mcpAction=share"
     },
     {
+      "source": "/api/bridge",
+      "destination": "/api/mcp?mcpAction=bridge"
+    },
+    {
       "source": "/api/mcp-auth",
       "destination": "/api/mcp?mcpAction=auth"
     },

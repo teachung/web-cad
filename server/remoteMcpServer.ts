@@ -19,12 +19,28 @@ export interface McpUserContext {
   isAdmin?: boolean
 }
 
+export interface BridgeSessionRecord {
+  id: string
+  name: string
+  dxfz: string
+  revision: number
+  updatedAt: string
+  updatedBy: 'browser' | 'mcp-ai'
+}
+
+export interface BridgeStore {
+  get(sessionId: string): Promise<BridgeSessionRecord | null>
+  put(record: BridgeSessionRecord): Promise<BridgeSessionRecord>
+}
+
 /** Options injected by the HTTP / Vercel entry point. */
 export interface RemoteMcpServerOptions {
   /** Authenticated user (Google umcp.* user or admin API key). */
   user?: McpUserContext
   /** Public origin of the web app (e.g. `https://web-cad.vercel.app`). */
   appOrigin?: string
+  /** Optional cloud bridge store for live browser canvas takeover. */
+  bridge?: BridgeStore
 }
 
 const EXTERNAL_FETCH_TIMEOUT_MS = 4500
@@ -93,6 +109,17 @@ async function loadDatabase(input: {
 
 function exportDxfText(db: AcDbDatabase): string {
   return exportDatabaseToDxf(db, 'AC1027').text
+}
+
+function compressDxfToBase64Url(dxfText: string): string {
+  return zlib
+    .deflateRawSync(Buffer.from(dxfText, 'utf-8'), { level: 9 })
+    .toString('base64url')
+}
+
+function decompressDxfFromBase64Url(dxfz: string): string {
+  const compressed = Buffer.from(dxfz, 'base64url')
+  return zlib.inflateRawSync(compressed).toString('utf-8')
 }
 
 function buildViewerShareUrl(
@@ -326,6 +353,170 @@ export function createRemoteMcpServer(
                 dxfTruncated
               }
             : {})
+        })
+      } catch (error) {
+        return toTextResult(
+          {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          },
+          true
+        )
+      }
+    }
+  )
+
+  register(
+    'inspect_bridge',
+    {
+      description:
+        "Inspect the user's live browser CAD drawing via MCP Bridge (sessionId like br_xxxx). Returns layers, entity counts, extents, and current revision.",
+      inputSchema: {
+        sessionId: z
+          .string()
+          .min(1)
+          .describe(
+            'Bridge Session ID shown in the Web-CAD MCP Bridge panel (e.g. br_8k3m9p2x).'
+          )
+      }
+    },
+    async input => {
+      try {
+        if (!options.bridge) {
+          return toTextResult(
+            { ok: false, error: 'Bridge storage is not available on this server.' },
+            true
+          )
+        }
+        const sessionId = String(input.sessionId || '').trim()
+        const record = await options.bridge.get(sessionId)
+        if (!record) {
+          return toTextResult(
+            {
+              ok: false,
+              error: `Bridge session "${sessionId}" not found. Ask the user to click "MCP Bridge" in Web-CAD.`
+            },
+            true
+          )
+        }
+        const dxfText = decompressDxfFromBase64Url(record.dxfz)
+        const db = await loadDatabase({ dxf: dxfText })
+        const session = createDatabaseSession(db, { title: record.name })
+        const context = getDrawingContext(session)
+        return toTextResult({
+          ok: true,
+          uid: user.uid,
+          sessionId: record.id,
+          revision: record.revision,
+          title: record.name,
+          updatedBy: record.updatedBy,
+          updatedAt: record.updatedAt,
+          context
+        })
+      } catch (error) {
+        return toTextResult(
+          {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          },
+          true
+        )
+      }
+    }
+  )
+
+  register(
+    'edit_bridge',
+    {
+      description:
+        "Take over and edit the user's LIVE browser CAD drawing via MCP Bridge (sessionId like br_xxxx). Executes a cad.* JavaScript script directly on the user's current drawing and pushes the updated drawing back so their browser canvas auto-reloads in real time.",
+      inputSchema: {
+        sessionId: z
+          .string()
+          .min(1)
+          .describe(
+            'Bridge Session ID shown in the Web-CAD MCP Bridge panel (e.g. br_8k3m9p2x).'
+          ),
+        code: z
+          .string()
+          .min(1)
+          .describe(
+            "JavaScript function body using cad.* (e.g. cad.edit.transaction('Edit', tx => { tx.drawLine(...); tx.drawCircle(...); })). Call get_cad_api if unsure of method signatures."
+          ),
+        intent: z
+          .string()
+          .max(200)
+          .optional()
+          .describe('Optional short summary of the edit performed.')
+      }
+    },
+    async input => {
+      try {
+        if (!options.bridge) {
+          return toTextResult(
+            { ok: false, error: 'Bridge storage is not available on this server.' },
+            true
+          )
+        }
+        const sessionId = String(input.sessionId || '').trim()
+        const code = String(input.code || '')
+        const record = await options.bridge.get(sessionId)
+        if (!record) {
+          return toTextResult(
+            {
+              ok: false,
+              error: `Bridge session "${sessionId}" not found. Ask the user to click "MCP Bridge" in Web-CAD.`
+            },
+            true
+          )
+        }
+
+        const currentDxf = decompressDxfFromBase64Url(record.dxfz)
+        const db = await loadDatabase({ dxf: currentDxf })
+        const session = createDatabaseSession(db, { title: record.name })
+        const scriptResult = await executeCadScript({ code }, session)
+        if (!scriptResult.success) {
+          return toTextResult(
+            {
+              ok: false,
+              sessionId: record.id,
+              revision: record.revision,
+              error: scriptResult.error || scriptResult.message || 'Script failed',
+              log: scriptResult.log
+            },
+            true
+          )
+        }
+
+        const updatedDxf = exportDxfText(db)
+        const updatedDxfz = compressDxfToBase64Url(updatedDxf)
+        const nextRecord: BridgeSessionRecord = {
+          id: record.id,
+          name: record.name,
+          dxfz: updatedDxfz,
+          revision: record.revision + 1,
+          updatedAt: new Date().toISOString(),
+          updatedBy: 'mcp-ai'
+        }
+        await options.bridge.put(nextRecord)
+
+        const context = getDrawingContext(session)
+        return toTextResult({
+          ok: true,
+          uid: user.uid,
+          sessionId: nextRecord.id,
+          revision: nextRecord.revision,
+          title: nextRecord.name,
+          intent: input.intent,
+          dxfBytes: Buffer.byteLength(updatedDxf, 'utf-8'),
+          summary: context,
+          scriptResult: {
+            success: scriptResult.success,
+            message: scriptResult.message,
+            value: scriptResult.value,
+            log: scriptResult.log
+          },
+          note: "Updated drawing pushed to the live bridge; the user's browser canvas will auto-refresh within ~3 seconds."
         })
       } catch (error) {
         return toTextResult(

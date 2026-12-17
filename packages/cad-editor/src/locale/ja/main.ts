@@ -234,6 +234,7 @@ export default {
       }
     },
     group: {
+      mcpBridge: 'MCP ブリッジ',
       smartBlocks: 'スマート ブロック',
       draw: '作成',
       dimension: '寸法',
@@ -309,6 +310,8 @@ export default {
       arc: '楕円弧'
     },
     tooltip: {
+      mcpBridge:
+        '現在の図面を外部の MCP AI（Gemini / Claude / Antigravity）に接続し、リアルタイムに確認・編集します（MCPBRIDGE）。',
       searchConvert:
         '選択したオブジェクトのすべてのコピーを検索してブロックに変換します（BSEARCH）。',
       detectConvert:
@@ -478,6 +481,7 @@ export default {
       }
     },
     command: {
+      mcpBridge: 'MCP\nブリッジ',
       searchConvert: '検索して\n変換',
       detectConvert: '検出して\n変換',
       line: '線分',

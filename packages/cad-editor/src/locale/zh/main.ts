@@ -228,6 +228,7 @@ export default {
       }
     },
     group: {
+      mcpBridge: 'MCP 桥接',
       smartBlocks: '智能块',
       draw: '绘制',
       dimension: '标注',
@@ -303,6 +304,8 @@ export default {
       arc: '椭圆弧'
     },
     tooltip: {
+      mcpBridge:
+        '将当前正在绘制的图纸桥接到外部 MCP AI（Gemini / Claude / Antigravity），让 AI 实时查看并接管绘制（MCPBRIDGE）。',
       searchConvert: '查找所选对象的所有副本并将其转换为块（BSEARCH）。',
       detectConvert: '在整个图形中查找重复对象并将其转换为块（BDETECT）。',
       line: '绘制单段直线。',
@@ -442,6 +445,7 @@ export default {
       }
     },
     command: {
+      mcpBridge: 'MCP\n桥接',
       searchConvert: '搜索并\n转换',
       detectConvert: '检测并\n转换',
       line: '直线',

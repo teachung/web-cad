@@ -232,6 +232,7 @@ export default {
       }
     },
     group: {
+      mcpBridge: 'جسر MCP',
       smartBlocks: 'الكتل الذكية',
       draw: 'رسم',
       dimension: 'أبعاد',
@@ -307,6 +308,8 @@ export default {
       arc: 'قوس بيضاوي'
     },
     tooltip: {
+      mcpBridge:
+        'اربط الرسم الحالي بذكاء MCP خارجي (Gemini / Claude / Antigravity) للفحص والتحرير المباشر (MCPBRIDGE).',
       searchConvert:
         'ابحث عن جميع نسخ الكائنات المحددة وحوّلها إلى كتل (BSEARCH).',
       detectConvert:
@@ -462,6 +465,7 @@ export default {
       }
     },
     command: {
+      mcpBridge: 'جسر\nMCP',
       searchConvert: 'بحث\nوتحويل',
       detectConvert: 'اكتشاف\nوتحويل',
       line: 'خط',

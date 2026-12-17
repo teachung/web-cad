@@ -232,6 +232,7 @@ export default {
       }
     },
     group: {
+      mcpBridge: 'MCP 브리지',
       smartBlocks: '스마트 블록',
       draw: '그리기',
       dimension: '치수',
@@ -307,6 +308,8 @@ export default {
       arc: '타원형 호'
     },
     tooltip: {
+      mcpBridge:
+        '현재 도면을 외부 MCP AI(Gemini / Claude / Antigravity)에 연결하여 실시간으로 확인하고 편집합니다(MCPBRIDGE).',
       searchConvert:
         '선택한 객체의 모든 사본을 찾아 블록으로 변환합니다(BSEARCH).',
       detectConvert:
@@ -464,6 +467,7 @@ export default {
       }
     },
     command: {
+      mcpBridge: 'MCP\n브리지',
       searchConvert: '검색 및\n변환',
       detectConvert: '감지 및\n변환',
       line: '선',

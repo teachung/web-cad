@@ -237,6 +237,7 @@ export default {
       }
     },
     group: {
+      mcpBridge: 'MCP Köprüsü',
       smartBlocks: 'Akıllı Bloklar',
       draw: 'Çiz',
       dimension: 'Ölçü',
@@ -312,6 +313,8 @@ export default {
       arc: 'Eliptik Yay'
     },
     tooltip: {
+      mcpBridge:
+        'Mevcut çizimi canlı inceleme ve düzenleme için harici MCP AI (Gemini / Claude / Antigravity) ile bağlayın (MCPBRIDGE).',
       searchConvert:
         'Seçili nesnelerin tüm kopyalarını bulur ve bloklara dönüştürür (BSEARCH).',
       detectConvert:
@@ -500,6 +503,7 @@ export default {
       }
     },
     command: {
+      mcpBridge: 'MCP\nKöprüsü',
       searchConvert: 'Ara ve\nDönüştür',
       detectConvert: 'Algıla ve\nDönüştür',
       line: 'Çizgi',

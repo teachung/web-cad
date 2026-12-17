@@ -134,6 +134,7 @@ import {
   attachImage,
   bdetect,
   bsearch,
+  mcpBridge,
   chamfer,
   circleCenterDiameter,
   circleCenterRadius,
@@ -1304,7 +1305,7 @@ const applyOpenModeTabVisibility = (
  * contributions merged in after this tab is built.
  */
 const buildAiTab = (
-  ribbonTooltips: Record<'searchConvert' | 'detectConvert', string>
+  ribbonTooltips: Record<'mcpBridge' | 'searchConvert' | 'detectConvert', string>
 ): RibbonTabModel => {
   const largeButton = (
     id: string,
@@ -1323,6 +1324,25 @@ const buildAiTab = (
     id: 'ai',
     title: t('main.ribbon.tab.ai'),
     groups: [
+      {
+        id: 'ai-mcp-bridge',
+        title: t('main.ribbon.group.mcpBridge'),
+        orientation: 'row' as const,
+        collections: [
+          {
+            id: 'ai-mcp-bridge-main',
+            layout: 'row' as const,
+            items: [
+              largeButton(
+                'cmd-ai-mcp-bridge',
+                t('main.ribbon.command.mcpBridge'),
+                ribbonTooltips.mcpBridge,
+                mcpBridge
+              )
+            ]
+          }
+        ]
+      },
       {
         id: 'ai-smart-blocks',
         title: t('main.ribbon.group.smartBlocks'),
@@ -1429,6 +1449,7 @@ const buildBaseTabs = (
     classicGroup: t('main.ribbon.tooltip.classicGroup'),
     quickSelect: t('main.ribbon.tooltip.quickSelect'),
     countList: t('main.ribbon.tooltip.countList'),
+    mcpBridge: t('main.ribbon.tooltip.mcpBridge'),
     searchConvert: t('main.ribbon.tooltip.searchConvert'),
     detectConvert: t('main.ribbon.tooltip.detectConvert'),
     find: t('main.ribbon.tooltip.find'),
@@ -3610,6 +3631,7 @@ const ribbonData = computed(() => {
   commandByItemId.set('cmd-attedit', 'attedit')
   commandByItemId.set('cmd-attdef', 'attdef')
   commandByItemId.set('cmd-bsearch', 'bsearch')
+  commandByItemId.set('cmd-ai-mcp-bridge', 'mcpbridge')
   commandByItemId.set('cmd-ai-bsearch', 'bsearch')
   commandByItemId.set('cmd-bdetect', 'bdetect')
   commandByItemId.set('cmd-ai-bdetect', 'bdetect')
